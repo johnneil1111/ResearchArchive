@@ -43,6 +43,7 @@ export default function ItemCard({ item, onClick }) {
       )}
       <div className="item-body">
         <p className="item-title">{item.title || 'Untitled item'}</p>
+{item.subject && <p style={{ fontSize: 12, color: '#52544B', margin: '0 0 4px' }}>{item.subject}</p>}
         <div className="item-meta-row">
           <span className={`version-badge ${item.version_type}`}>{item.version_type}</span>
           {dateLabel && <span className="mono">{dateLabel}</span>}
