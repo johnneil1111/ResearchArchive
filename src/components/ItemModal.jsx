@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getSignedUrl } from '../lib/supabase'
 
-export default function ItemModal({ item, candidateItems, folders, onSave, onDelete, onClose, onCompare }) {
+export default function ItemModal({ item, candidateItems, folders, tagOptions, onSave, onDelete, onClose, onCompare }) {
   const [title, setTitle] = useState(item.title || '')
   const [subject, setSubject] = useState(item.subject || '')
   const [location, setLocation] = useState(item.location || '')
@@ -11,6 +11,7 @@ export default function ItemModal({ item, candidateItems, folders, onSave, onDel
   const [parentId, setParentId] = useState(item.parent_item_id || '')
   const [folderId, setFolderId] = useState(item.folder_id || '')
   const [notes, setNotes] = useState(item.notes || '')
+  const [ocrText, setOcrText] = useState(item.ocr_text || '')
   const [tags, setTags] = useState((item.tags || []).join(', '))
   const [previewUrl, setPreviewUrl] = useState(null)
 
@@ -33,6 +34,7 @@ export default function ItemModal({ item, candidateItems, folders, onSave, onDel
       parent_item_id: parentId || null,
       folder_id: folderId || null,
       notes,
+      ocr_text: ocrText.trim() || null,
       tags: tags.split(',').map(t => t.trim()).filter(Boolean),
     })
   }
@@ -138,7 +140,10 @@ export default function ItemModal({ item, candidateItems, folders, onSave, onDel
 
         <div className="field">
           <label>Tags (comma separated)</label>
-          <input value={tags} onChange={e => setTags(e.target.value)} />
+          <input list="item-tag-options" value={tags} onChange={e => setTags(e.target.value)} />
+          <datalist id="item-tag-options">
+            {(tagOptions || []).map(t => <option key={t} value={t} />)}
+          </datalist>
         </div>
 
         <div className="field">
@@ -146,10 +151,10 @@ export default function ItemModal({ item, candidateItems, folders, onSave, onDel
           <textarea value={notes} onChange={e => setNotes(e.target.value)} />
         </div>
 
-        {item.ocr_text && (
+        {item.file_type === 'image' && (
           <div className="field">
-            <label>OCR text (extracted from the image, searchable, read-only)</label>
-            <textarea value={item.ocr_text} readOnly style={{ background: '#EFEBE0', color: '#52544B' }} />
+            <label>OCR text (extracted from the image — edit to correct any misreads, or add manually)</label>
+            <textarea value={ocrText} onChange={e => setOcrText(e.target.value)} style={{ minHeight: 90 }} />
           </div>
         )}
 

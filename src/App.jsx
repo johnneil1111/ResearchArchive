@@ -1,14 +1,21 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { supabase } from './lib/supabase'
 import Login from './components/Login'
 import Sidebar from './components/Sidebar'
 import Board from './components/Board'
+import FilterBar, { DEFAULT_FILTERS } from './components/FilterBar'
 import ProjectModal from './components/ProjectModal'
 import FolderModal from './components/FolderModal'
 import ItemModal from './components/ItemModal'
 import UploadModal from './components/UploadModal'
 import VersionDiffModal from './components/VersionDiffModal'
 import ItemCard from './components/ItemCard'
+import Lightbox from './components/Lightbox'
+import OneDriveExportModal from './components/OneDriveExportModal'
+import BulkActionBar from './components/BulkActionBar'
+import StatsModal from './components/StatsModal'
+import { printHandlist } from './lib/printExport'
+import { cacheGet, cacheSet } from './lib/offlineCache'
 
 export default function App() {
   const [session, setSession] = useState(undefined) // undefined = loading
@@ -26,10 +33,24 @@ export default function App() {
   const [editingItem, setEditingItem] = useState(null)
   const [showUpload, setShowUpload] = useState(false)
   const [compareItems, setCompareItems] = useState(null) // [itemA, itemB]
+  const [lightboxItem, setLightboxItem] = useState(null)
+  const [lightboxUrl, setLightboxUrl] = useState(null)
+  const [showOneDriveExport, setShowOneDriveExport] = useState(false)
+
+  const [isOffline, setIsOffline] = useState(!navigator.onLine)
+  const [usingCachedData, setUsingCachedData] = useState(false)
 
   const [searchValue, setSearchValue] = useState('')
   const [searchResults, setSearchResults] = useState(null) // null = not searching
   const [projectNames, setProjectNames] = useState({})
+
+  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [savedViews, setSavedViews] = useState([])
+  const [activeViewId, setActiveViewId] = useState(null)
+
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(new Set())
+  const [showStats, setShowStats] = useState(false)
 
   // ---- auth ----
   useEffect(() => {
@@ -38,24 +59,44 @@ export default function App() {
     return () => sub.subscription.unsubscribe()
   }, [])
 
+  // ---- online/offline tracking ----
+  useEffect(() => {
+    function goOnline() { setIsOffline(false) }
+    function goOffline() { setIsOffline(true) }
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
+
   // ---- initial data ----
-  const loadProjects = useCallback(async () => {
-    const { data } = await supabase.from('projects').select('*').order('sort_order').order('created_at')
-    setProjects(data || [])
-    if (data && data.length && !activeProjectId) setActiveProjectId(data[0].id)
+  const loadProjects = useCallback(async (ownerIdForCache) => {
+    const { data, error } = await supabase.from('projects').select('*').order('sort_order').order('created_at')
+    if (error || !data) {
+      const cached = ownerIdForCache ? cacheGet(`projects:${ownerIdForCache}`) : null
+      if (cached) { setProjects(cached); setUsingCachedData(true) }
+      return
+    }
+    setUsingCachedData(false)
+    setProjects(data)
+    if (ownerIdForCache) cacheSet(`projects:${ownerIdForCache}`, data)
+    if (data.length && !activeProjectId) setActiveProjectId(data[0].id)
   }, [activeProjectId])
 
   const loadCounts = useCallback(async () => {
     const { data } = await supabase.from('items').select('id, project_id')
+    if (!data) return
     const counts = {}
-    for (const row of data || []) {
+    for (const row of data) {
       counts[row.project_id] = (counts[row.project_id] || 0) + 1
     }
     setItemCounts(counts)
   }, [])
 
   useEffect(() => {
-    if (session) { loadProjects(); loadCounts() }
+    if (session) { loadProjects(session.user.id); loadCounts() }
   }, [session])
 
   useEffect(() => {
@@ -77,20 +118,122 @@ export default function App() {
   // ---- project-scoped data ----
   const loadFolders = useCallback(async (projectId) => {
     if (!projectId) { setFolders([]); return }
-    const { data } = await supabase.from('folders').select('*').eq('project_id', projectId).order('sort_order').order('created_at')
-    setFolders(data || [])
+    const { data, error } = await supabase.from('folders').select('*').eq('project_id', projectId).order('sort_order').order('created_at')
+    if (error || !data) {
+      const cached = cacheGet(`folders:${projectId}`)
+      if (cached) setFolders(cached)
+      return
+    }
+    setFolders(data)
+    cacheSet(`folders:${projectId}`, data)
   }, [])
 
   const loadItems = useCallback(async (projectId) => {
     if (!projectId) { setItems([]); return }
-    const { data } = await supabase.from('items').select('*').eq('project_id', projectId).order('created_at', { ascending: false })
-    setItems(data || [])
+    const { data, error } = await supabase
+      .from('items').select('*').eq('project_id', projectId)
+      .order('sort_order', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: false })
+    if (error || !data) {
+      const cached = cacheGet(`items:${projectId}`)
+      if (cached) setItems(cached)
+      return
+    }
+    setItems(data)
+    cacheSet(`items:${projectId}`, data)
   }, [])
 
   useEffect(() => {
     setActiveFolderId(null)
-    if (activeProjectId) { loadFolders(activeProjectId); loadItems(activeProjectId) }
+    setFilters(DEFAULT_FILTERS)
+    setActiveViewId(null)
+    setSelectMode(false)
+    setSelectedIds(new Set())
+    if (activeProjectId) { loadFolders(activeProjectId); loadItems(activeProjectId); loadSavedViews(activeProjectId) }
   }, [activeProjectId])
+
+  const loadSavedViews = useCallback(async (projectId) => {
+    if (!projectId) { setSavedViews([]); return }
+    const { data } = await supabase.from('saved_views').select('*').eq('project_id', projectId).order('created_at')
+    setSavedViews(data || [])
+  }, [])
+
+  async function saveCurrentView(name) {
+    const { data } = await supabase
+      .from('saved_views')
+      .insert({ owner_id: ownerId, project_id: activeProjectId, name, filters: { ...filters, folderId: activeFolderId } })
+      .select()
+      .single()
+    if (data) {
+      setSavedViews(prev => [...prev, data])
+      setActiveViewId(data.id)
+    }
+  }
+
+  function applyView(viewId) {
+    setActiveViewId(viewId)
+    if (!viewId) { setFilters(DEFAULT_FILTERS); return }
+    const view = savedViews.find(v => v.id === viewId)
+    if (!view) return
+    const { folderId, ...rest } = view.filters || {}
+    setFilters({ ...DEFAULT_FILTERS, ...rest })
+    setActiveFolderId(folderId || null)
+  }
+
+  async function deleteSavedView(viewId) {
+    await supabase.from('saved_views').delete().eq('id', viewId)
+    setSavedViews(prev => prev.filter(v => v.id !== viewId))
+    if (activeViewId === viewId) { setActiveViewId(null); setFilters(DEFAULT_FILTERS) }
+  }
+
+  const tagOptions = useMemo(() => {
+    const set = new Set()
+    for (const item of items) for (const tag of (item.tags || [])) set.add(tag)
+    return Array.from(set).sort()
+  }, [items])
+
+  const folderScopedItems = useMemo(
+    () => (activeFolderId ? items.filter(i => i.folder_id === activeFolderId) : items),
+    [items, activeFolderId]
+  )
+
+  const displayedItems = useMemo(() => {
+    let list = folderScopedItems.filter(item => {
+      if (filters.versionType && item.version_type !== filters.versionType) return false
+      if (filters.fileType && item.file_type !== filters.fileType) return false
+      if (filters.tag && !(item.tags || []).some(t => t.toLowerCase().includes(filters.tag.toLowerCase()))) return false
+      if (filters.dateFrom) {
+        const d = item.date_precise || (item.date_estimated_year ? `${item.date_estimated_year}-01-01` : null)
+        if (!d || d < filters.dateFrom) return false
+      }
+      if (filters.dateTo) {
+        const d = item.date_precise || (item.date_estimated_year ? `${item.date_estimated_year}-12-31` : null)
+        if (!d || d > filters.dateTo) return false
+      }
+      if (filters.hasLink === 'yes' && !item.parent_item_id) return false
+      if (filters.hasLink === 'no' && item.parent_item_id) return false
+      return true
+    })
+
+    if (filters.sortField !== 'manual') {
+      list = [...list].sort((a, b) => {
+        let av, bv
+        switch (filters.sortField) {
+          case 'title': av = (a.title || '').toLowerCase(); bv = (b.title || '').toLowerCase(); break
+          case 'subject': av = (a.subject || '').toLowerCase(); bv = (b.subject || '').toLowerCase(); break
+          case 'date':
+            av = a.date_precise || (a.date_estimated_year ? String(a.date_estimated_year) : '')
+            bv = b.date_precise || (b.date_estimated_year ? String(b.date_estimated_year) : '')
+            break
+          default: av = a.created_at; bv = b.created_at
+        }
+        if (av < bv) return filters.sortDir === 'asc' ? -1 : 1
+        if (av > bv) return filters.sortDir === 'asc' ? 1 : -1
+        return 0
+      })
+    }
+    return list
+  }, [folderScopedItems, filters])
 
   if (session === undefined) return null
   if (!session) return <Login />
@@ -107,7 +250,7 @@ export default function App() {
     }
     setShowProjectModal(false)
     setEditingProject(null)
-    loadProjects()
+    loadProjects(ownerId)
   }
 
   async function deleteProject(id) {
@@ -115,7 +258,7 @@ export default function App() {
     setShowProjectModal(false)
     setEditingProject(null)
     if (activeProjectId === id) setActiveProjectId(null)
-    loadProjects(); loadCounts()
+    loadProjects(ownerId); loadCounts()
   }
 
   // ---- folder actions ----
@@ -144,6 +287,24 @@ export default function App() {
     await supabase.from('items').update({ folder_id: folderId }).eq('id', itemId)
   }
 
+  // Persists the on-screen order after a drag-to-reposition. orderedIds is
+  // the full visible list (folder view or "All items") in its new order.
+  async function reorderItems(orderedIds) {
+    const positionById = new Map(orderedIds.map((id, index) => [id, index]))
+    setItems(prev => {
+      const updated = prev.map(i => positionById.has(i.id) ? { ...i, sort_order: positionById.get(i.id) } : i)
+      return [...updated].sort((a, b) => {
+        const posA = positionById.has(a.id) ? positionById.get(a.id) : Infinity
+        const posB = positionById.has(b.id) ? positionById.get(b.id) : Infinity
+        if (posA !== posB) return posA - posB
+        return 0
+      })
+    })
+    await Promise.all(
+      orderedIds.map((id, index) => supabase.from('items').update({ sort_order: index }).eq('id', id))
+    )
+  }
+
   async function saveItem(itemId, fields) {
     await supabase.from('items').update(fields).eq('id', itemId)
     setEditingItem(null)
@@ -154,6 +315,68 @@ export default function App() {
     await supabase.from('items').delete().eq('id', itemId)
     setEditingItem(null)
     loadItems(activeProjectId); loadCounts()
+  }
+
+  // ---- bulk selection actions ----
+  function toggleSelect(id) {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+
+  function exitSelectMode() {
+    setSelectMode(false)
+    setSelectedIds(new Set())
+  }
+
+  async function bulkSetVersionType(versionType) {
+    const ids = Array.from(selectedIds)
+    await supabase.from('items').update({ version_type: versionType }).in('id', ids)
+    exitSelectMode()
+    loadItems(activeProjectId)
+  }
+
+  async function bulkAddTag(tag) {
+    const ids = Array.from(selectedIds)
+    const targets = items.filter(i => ids.includes(i.id))
+    await Promise.all(targets.map(item => {
+      const nextTags = Array.from(new Set([...(item.tags || []), tag]))
+      return supabase.from('items').update({ tags: nextTags }).eq('id', item.id)
+    }))
+    exitSelectMode()
+    loadItems(activeProjectId)
+  }
+
+  async function bulkMoveToFolder(folderId) {
+    const ids = Array.from(selectedIds)
+    await supabase.from('items').update({ folder_id: folderId }).in('id', ids)
+    exitSelectMode()
+    loadItems(activeProjectId)
+  }
+
+  async function bulkMoveToProject(projectId) {
+    const ids = Array.from(selectedIds)
+    await supabase.from('items').update({ project_id: projectId, folder_id: null }).in('id', ids)
+    exitSelectMode()
+    loadItems(activeProjectId); loadCounts()
+  }
+
+  async function bulkDelete() {
+    const ids = Array.from(selectedIds)
+    await supabase.from('items').delete().in('id', ids)
+    exitSelectMode()
+    loadItems(activeProjectId); loadCounts()
+  }
+
+  function handlePrint() {
+    const folderNameById = Object.fromEntries(folders.map(f => [f.id, f.name]))
+    printHandlist({
+      title: `${activeProject?.name || 'Research Archive'}${activeFolderId ? ' — ' + (folderNameById[activeFolderId] || '') : ''}`,
+      items: displayedItems,
+      folderNameById,
+    })
   }
 
   return (
@@ -168,9 +391,19 @@ export default function App() {
         searchValue={searchValue}
         onSearchChange={setSearchValue}
         onSearchSubmit={runSearch}
+        onOpenOneDriveExport={() => setShowOneDriveExport(true)}
+        onOpenStats={() => setShowStats(true)}
       />
 
       <main className="main">
+        {isOffline && (
+          <div style={{
+            background: '#F7EFE7', border: '1px solid #B08D3E', borderRadius: 6,
+            padding: '8px 14px', fontSize: 12.5, marginBottom: 16, color: '#52544B',
+          }}>
+            You're offline — showing the last-loaded data and previously viewed photos. New uploads and edits will need a connection.
+          </div>
+        )}
         {searchResults !== null ? (
           <>
             <div className="board-header">
@@ -194,6 +427,7 @@ export default function App() {
                         }
                         setEditingItem(it)
                       }}
+                      onImageClick={(it, url) => { setLightboxItem(it); setLightboxUrl(url) }}
                     />
                     <span style={{ position: 'absolute', top: 6, right: 6, fontSize: 10, background: '#23241F', color: '#F2EEE4', padding: '2px 6px', borderRadius: 3 }}>
                       {projectNames[item.project_id] || 'project'}
@@ -214,9 +448,44 @@ export default function App() {
               </div>
               <div className="header-actions">
                 <button className="btn btn-outline" onClick={() => { setEditingProject(activeProject); setShowProjectModal(true) }}>Edit project</button>
+                <button
+                  className="btn btn-outline"
+                  onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+                >
+                  {selectMode ? 'Exit select' : 'Select items'}
+                </button>
                 <button className="btn" onClick={() => setShowUpload(true)}>+ Add items</button>
               </div>
             </div>
+
+            {selectMode && (
+              <BulkActionBar
+                count={selectedIds.size}
+                projects={projects}
+                currentProjectId={activeProjectId}
+                folders={folders}
+                onSetVersionType={bulkSetVersionType}
+                onMoveToProject={bulkMoveToProject}
+                onMoveToFolder={bulkMoveToFolder}
+                onAddTag={bulkAddTag}
+                onDelete={bulkDelete}
+                onCancel={exitSelectMode}
+              />
+            )}
+
+            <FilterBar
+              filters={filters}
+              onChange={setFilters}
+              tagOptions={tagOptions}
+              savedViews={savedViews}
+              activeViewId={activeViewId}
+              onApplyView={applyView}
+              onSaveView={saveCurrentView}
+              onDeleteView={deleteSavedView}
+              shownCount={displayedItems.length}
+              totalCount={folderScopedItems.length}
+              onPrint={handlePrint}
+            />
 
             <Board
               folders={folders}
@@ -224,9 +493,15 @@ export default function App() {
               onSelectFolder={setActiveFolderId}
               onEditFolder={(f) => { setEditingFolder(f); setShowFolderModal(true) }}
               onNewFolder={() => { setEditingFolder(null); setShowFolderModal(true) }}
-              items={items}
+              items={displayedItems}
               onItemClick={setEditingItem}
+              onImageClick={(it, url) => { setLightboxItem(it); setLightboxUrl(url) }}
               onMoveItem={moveItem}
+              onReorder={reorderItems}
+              allowReorder={filters.sortField === 'manual'}
+              selectMode={selectMode}
+              selectedIds={selectedIds}
+              onToggleSelect={toggleSelect}
             />
           </>
         ) : (
@@ -261,6 +536,7 @@ export default function App() {
           item={editingItem}
           candidateItems={items}
           folders={folders}
+          tagOptions={tagOptions}
           onSave={saveItem}
           onDelete={deleteItem}
           onClose={() => setEditingItem(null)}
@@ -274,6 +550,26 @@ export default function App() {
           itemB={compareItems[1]}
           onClose={() => setCompareItems(null)}
         />
+      )}
+
+      {lightboxItem && (
+        <Lightbox
+          item={lightboxItem}
+          preloadedUrl={lightboxUrl}
+          onClose={() => { setLightboxItem(null); setLightboxUrl(null) }}
+          onEditMetadata={(it) => { setLightboxItem(null); setLightboxUrl(null); setEditingItem(it) }}
+        />
+      )}
+
+      {showOneDriveExport && (
+        <OneDriveExportModal
+          projects={projects}
+          onClose={() => setShowOneDriveExport(false)}
+        />
+      )}
+
+      {showStats && (
+        <StatsModal projects={projects} onClose={() => setShowStats(false)} />
       )}
 
       {showUpload && (

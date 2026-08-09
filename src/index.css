@@ -195,24 +195,66 @@ button {
   box-shadow: 0 0 0 2px var(--rust) inset;
 }
 
-/* Padlet-style masonry board */
+/* Sortable grid board (was a masonry/waterfall layout — switched to a
+   regular grid so dragged cards can be dropped into a specific position
+   and stay there). */
 .board {
-  columns: 4 240px;
-  column-gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+  align-items: start;
 }
-@media (max-width: 1100px) { .board { columns: 3 220px; } }
-@media (max-width: 760px)  { .board { columns: 2 180px; } }
 
 .item-card {
-  break-inside: avoid;
-  margin-bottom: 16px;
+  position: relative;
   background: var(--paper-raised);
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
-  cursor: grab;
   transition: box-shadow 0.15s, transform 0.15s;
 }
+.item-card.card-selected {
+  outline: 2px solid var(--rust);
+  outline-offset: -2px;
+}
+.select-checkbox {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgba(242,238,228,0.92);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.select-checkbox input {
+  width: 18px;
+  height: 18px;
+}
+.drag-handle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: rgba(242,238,228,0.92);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--slate);
+  font-size: 16px;
+  letter-spacing: 2px;
+  cursor: grab;
+  touch-action: none; /* keep drag gesture on the handle only — everything else scrolls normally */
+}
+.drag-handle:active { cursor: grabbing; }
 .item-card:hover { box-shadow: 0 4px 14px rgba(35,36,31,0.1); transform: translateY(-1px); }
 .item-card.dragging { opacity: 0.4; }
 
@@ -221,6 +263,7 @@ button {
   display: block;
   background: var(--line);
   object-fit: cover;
+  aspect-ratio: 4/3;
 }
 
 .item-thumb-placeholder {
@@ -230,37 +273,37 @@ button {
   align-items: center;
   justify-content: center;
   color: var(--slate);
-  font-size: 11px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   background: repeating-linear-gradient(135deg, var(--paper) 0 8px, var(--line) 8px 9px);
 }
 
-.item-body { padding: 10px 12px 12px; }
+.item-body { padding: 13px 15px 15px; }
 
 .item-title {
-  font-size: 13.5px;
+  font-size: 16px;
   font-weight: 600;
-  margin: 0 0 4px;
-  line-height: 1.3;
+  margin: 0 0 5px;
+  line-height: 1.35;
 }
 
 .item-meta-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: 7px;
+  font-size: 13px;
   color: var(--slate);
-  margin-top: 4px;
+  margin-top: 5px;
   flex-wrap: wrap;
 }
 
 .version-badge {
   font-family: 'IBM Plex Mono', monospace;
-  font-size: 9.5px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 2px 6px;
+  padding: 3px 8px;
   border-radius: 3px;
   color: white;
 }

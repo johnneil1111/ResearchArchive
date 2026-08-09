@@ -1,4 +1,5 @@
-import { DndContext, DragOverlay, useDroppable, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+import { DndContext, DragOverlay, useDroppable, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core'
+import { SortableContext, rectSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import { useState } from 'react'
 import ItemCard from './ItemCard'
 
@@ -17,18 +18,25 @@ function FolderDropChip({ folder, active, onClick }) {
 
 export default function Board({
   folders, activeFolderId, onSelectFolder, onEditFolder, onNewFolder,
-  items, onItemClick, onMoveItem,
+  items, onItemClick, onImageClick, onMoveItem, onReorder, allowReorder,
+  selectMode, selectedIds, onToggleSelect,
 }) {
   const [activeDragItem, setActiveDragItem] = useState(null)
 
-  // Require a small amount of pointer movement before a drag starts,
-  // so a plain click on a card still fires onClick instead of always
-  // being swallowed as the start of a drag.
+  // Dragging now starts only from each card's dedicated handle (not the
+  // whole card), so a small movement threshold on mouse and a brief
+  // press-and-hold on touch are enough to avoid accidental drags —
+  // ordinary taps/scrolls elsewhere on a card are never affected.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } })
   )
 
   const allChip = useDroppable({ id: 'folder-all' })
+
+  // Filtering (folder, version type, tags, dates, etc.) is done by the
+  // caller — `items` here is already exactly what should be displayed.
+  const visibleItems = items
 
   function handleDragStart(event) {
     const item = items.find(i => i.id === event.active.id)
@@ -39,15 +47,26 @@ export default function Board({
     setActiveDragItem(null)
     const { active, over } = event
     if (!over) return
-    const targetId = over.id
-    if (targetId === 'folder-all') return
-    const folderId = targetId.replace('folder-', '')
-    onMoveItem(active.id, folderId)
-  }
+    const targetId = String(over.id)
 
-  const visibleItems = activeFolderId
-    ? items.filter(i => i.folder_id === activeFolderId)
-    : items
+    if (targetId === 'folder-all') return
+
+    if (targetId.startsWith('folder-')) {
+      onMoveItem(active.id, targetId.replace('folder-', ''))
+      return
+    }
+
+    if (!allowReorder) return
+
+    // Otherwise it was dropped on (or near) another card — reorder within
+    // the currently visible set.
+    if (targetId === String(active.id)) return
+    const oldIndex = visibleItems.findIndex(i => i.id === active.id)
+    const newIndex = visibleItems.findIndex(i => i.id === over.id)
+    if (oldIndex === -1 || newIndex === -1) return
+    const reordered = arrayMove(visibleItems, oldIndex, newIndex)
+    onReorder(reordered.map(i => i.id))
+  }
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -82,14 +101,24 @@ export default function Board({
 
       {visibleItems.length === 0 ? (
         <div className="empty-state">
-          No items here yet. Use “Add items” to upload, or drag cards here from another folder.
+          No items match here. Try clearing filters, or use “Add items” to upload, or drag cards in from another folder.
         </div>
       ) : (
-        <div className="board">
-          {visibleItems.map(item => (
-            <ItemCard key={item.id} item={item} onClick={onItemClick} />
-          ))}
-        </div>
+        <SortableContext items={visibleItems.map(i => i.id)} strategy={rectSortingStrategy}>
+          <div className="board">
+            {visibleItems.map(item => (
+              <ItemCard
+                key={item.id}
+                item={item}
+                onClick={onItemClick}
+                onImageClick={onImageClick}
+                selectMode={selectMode}
+                selected={selectedIds?.has(item.id)}
+                onToggleSelect={onToggleSelect}
+              />
+            ))}
+          </div>
+        </SortableContext>
       )}
 
       <DragOverlay>

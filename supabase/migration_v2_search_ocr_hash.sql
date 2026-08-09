@@ -1,3 +1,7 @@
+-- NOTE: for a routine update, use apply_all_updates.sql instead (it includes
+-- this file plus every other pending update, in the right order).
+-- This individual file is kept only for reference.
+
 -- Migration: adds OCR text, duplicate-detection hash, and full-text search
 -- to an archive that already has the original schema.sql applied.
 -- Run this once in the Supabase SQL editor.

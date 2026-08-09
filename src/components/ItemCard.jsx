@@ -1,25 +1,43 @@
-import { useDraggable } from '@dnd-kit/core'
-import { useEffect, useState } from 'react'
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { useEffect, useRef, useState } from 'react'
 import { getSignedUrl } from '../lib/supabase'
 
-export default function ItemCard({ item, onClick }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+export default function ItemCard({ item, onClick, onImageClick, selectMode, selected, onToggleSelect }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
+    disabled: selectMode,
   })
   const [thumbUrl, setThumbUrl] = useState(null)
+  const [inView, setInView] = useState(false)
+  const cardRef = useRef(null)
+
+  // Only fetch a signed URL (a network round trip) once the card has
+  // actually scrolled into view, instead of every card doing this at once.
+  useEffect(() => {
+    if (!cardRef.current) return
+    const observer = new IntersectionObserver(
+      (entries) => { if (entries[0].isIntersecting) { setInView(true); observer.disconnect() } },
+      { rootMargin: '400px' } // start loading a bit before it's actually visible
+    )
+    observer.observe(cardRef.current)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     let active = true
+    if (!inView) return
     const path = item.thumbnail_path || (item.file_type === 'image' ? item.file_path : null)
     if (path) {
       getSignedUrl(path).then(url => { if (active) setThumbUrl(url) })
     }
     return () => { active = false }
-  }, [item.thumbnail_path, item.file_path, item.file_type])
+  }, [inView, item.thumbnail_path, item.file_path, item.file_type])
 
-  const style = transform
-    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
-    : undefined
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
 
   const dateLabel = item.date_precise
     ? item.date_precise
@@ -27,23 +45,43 @@ export default function ItemCard({ item, onClick }) {
       ? `c. ${item.date_estimated_year}`
       : null
 
+  function cardClick() {
+    if (selectMode) onToggleSelect(item.id)
+    else onClick(item)
+  }
+
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => { setNodeRef(node); cardRef.current = node }}
       style={style}
-      {...listeners}
-      {...attributes}
-      className={`item-card ${isDragging ? 'dragging' : ''}`}
-      onClick={() => onClick(item)}
+      className={`item-card ${isDragging ? 'dragging' : ''} ${selectMode && selected ? 'card-selected' : ''}`}
     >
-      {thumbUrl ? (
-        <img className="item-thumb" src={thumbUrl} alt={item.title || 'item'} />
+      {selectMode ? (
+        <div className="select-checkbox" onClick={(e) => { e.stopPropagation(); onToggleSelect(item.id) }}>
+          <input type="checkbox" checked={!!selected} readOnly />
+        </div>
       ) : (
-        <div className="item-thumb-placeholder">{item.file_type || 'file'}</div>
+        // Dedicated drag handle — dragging is initiated here only, so the rest
+        // of the card scrolls and taps normally (important for touch/iPad).
+        <div className="drag-handle" {...listeners} {...attributes} aria-label="Drag to reposition">⠿</div>
       )}
-      <div className="item-body">
+
+      {thumbUrl ? (
+        <img
+          className="item-thumb"
+          src={thumbUrl}
+          alt={item.title || 'item'}
+          loading="lazy"
+          onClick={(e) => { e.stopPropagation(); selectMode ? cardClick() : onImageClick(item, thumbUrl) }}
+        />
+      ) : (
+        <div className="item-thumb-placeholder" onClick={(e) => { e.stopPropagation(); cardClick() }}>
+          {inView ? (item.file_type || 'file') : ''}
+        </div>
+      )}
+      <div className="item-body" onClick={cardClick}>
         <p className="item-title">{item.title || 'Untitled item'}</p>
-{item.subject && <p style={{ fontSize: 12, color: '#52544B', margin: '0 0 4px' }}>{item.subject}</p>}
+        {item.subject && <p style={{ fontSize: 13.5, color: '#52544B', margin: '0 0 5px' }}>{item.subject}</p>}
         <div className="item-meta-row">
           <span className={`version-badge ${item.version_type}`}>{item.version_type}</span>
           {dateLabel && <span className="mono">{dateLabel}</span>}

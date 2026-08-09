@@ -101,6 +101,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         file_type: fileType,
         thumbnail_path: fileType === 'image' ? path : null,
         file_hash: hash,
+        original_filename: file.name,
         date_precise: datePrecise,
         location,
         ocr_text: ocrText,
