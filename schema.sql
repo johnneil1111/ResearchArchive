@@ -64,12 +64,16 @@ create table if not exists items (
 
   ocr_text           text,          -- extracted text from scanned cuttings
   file_hash          text,          -- sha-256 of the uploaded file, for duplicate detection
+  phash              text,          -- 64-bit average-hash, for near-duplicate detection
   search_vector      tsvector,      -- kept in sync by the trigger below
 
   original_filename    text,        -- the file name as originally uploaded, used for exports
   onedrive_synced_at   timestamptz, -- last time this item's file was pushed to OneDrive
   onedrive_synced_hash text,        -- file_hash at the time it was last pushed, to skip re-uploading unchanged files
   sort_order           integer,     -- manual position on the board, set by dragging
+
+  body_text            text,        -- editable text content, for Word-document items
+  linked_image_ids     uuid[] not null default '{}', -- images associated with a text item, in order
 
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
@@ -94,7 +98,8 @@ begin
     setweight(to_tsvector('english', coalesce(new.location, '')), 'B') ||
     setweight(to_tsvector('english', array_to_string(new.tags, ' ')), 'B') ||
     setweight(to_tsvector('english', coalesce(new.notes, '')), 'C') ||
-    setweight(to_tsvector('english', coalesce(new.ocr_text, '')), 'C');
+    setweight(to_tsvector('english', coalesce(new.ocr_text, '')), 'C') ||
+    setweight(to_tsvector('english', coalesce(new.body_text, '')), 'C');
   return new;
 end;
 $$ language plpgsql;
@@ -121,6 +126,46 @@ alter table saved_views enable row level security;
 
 create policy "owner full access - saved_views" on saved_views
   for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- SHAREABLE LINKS — read-only links to items/folders, no account required
+-- ---------------------------------------------------------------------------
+create table if not exists share_links (
+  id          uuid primary key default gen_random_uuid(),
+  owner_id    uuid not null references auth.users(id) on delete cascade,
+  token       text not null unique,
+  title       text not null,
+  payload     jsonb not null,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null
+);
+
+create index if not exists share_links_token_idx on share_links(token);
+
+alter table share_links enable row level security;
+
+create policy "owner full access - share_links" on share_links
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+create or replace function get_share_link(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  result jsonb;
+begin
+  select jsonb_build_object('title', title, 'payload', payload, 'expires_at', expires_at)
+  into result
+  from share_links
+  where token = p_token and expires_at > now();
+  return result;
+end;
+$$;
+
+revoke all on function get_share_link(text) from public;
+grant execute on function get_share_link(text) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security — everything is scoped to the signed-in owner

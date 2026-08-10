@@ -163,6 +163,76 @@ Manual drag-reordering is disabled while a non-manual sort is active,
 since the two would conflict — switch back to "Manual order" to
 rearrange cards by hand again.
 
+## Subject index, citations, figure lists, timeline, sharing
+
+**Subject index** (sidebar) lists every subject used across your whole
+archive alphabetically, with a count — click one to see its items via
+search.
+
+**Copy citation**, in an item's metadata panel, copies a formatted
+reference (`Research Archive / Project / Folder / Title, date`) to your
+clipboard — handy for footnotes.
+
+**Export figure list (Word)**, a bulk action after selecting items,
+generates a `.docx` with each item's thumbnail (where it's an image),
+a metadata table, and a suggested caption — the kind of document a
+publisher asks for alongside a manuscript.
+
+**Timeline**, a toggle above the board, switches from the grid to a
+chronological, year-grouped list — useful for spotting gaps in a
+person's or production's history at a glance.
+
+**Near-duplicate detection** now runs alongside the exact-match check
+on upload: images are compared by visual similarity (a perceptual
+hash), not just byte-for-byte identity, so a rescanned or recompressed
+copy of something already in your archive gets flagged too — labelled
+distinctly from an exact duplicate, and left checked by default since
+it might genuinely be a deliberate crop or edit worth keeping.
+
+**OCR year suggestion**: when OCR is enabled on upload, any plausible
+year found in the extracted text (cuttings often have a printed date)
+pre-fills the estimated year field automatically.
+
+**Share…**, on a single item or a bulk selection, creates a read-only
+link — pick 7/30/90-day expiry — that anyone can open with no account
+and no login, showing just those items' details and photos. Nothing
+else in your archive is exposed through it, and it stops working the
+moment it expires.
+
+## Word documents as text items
+
+Include a `.docx` file in a normal upload and it becomes a new card —
+its text is extracted automatically and shown as a distinct "document"
+card with a text preview instead of a thumbnail. Open it to edit the
+text directly in the app (a plain text box — bold/italics/headings
+from the original Word formatting aren't preserved, just the words
+themselves) and to **link it to one or more images** already in the
+archive, in whatever order you like.
+
+**Download .docx** rebuilds a fresh Word document from the current
+text with the linked images embedded at the end, each captioned from
+its own metadata. **Download + save as new version** does the same
+but also files the result back into the archive as a `modified`
+version linked to the original — so the version-chain and Compare
+tools work on it exactly like an edited photo.
+
+Only `.docx` is supported for text extraction — the old `.doc` format
+can still be uploaded, but its text won't be pulled out automatically
+(save it as `.docx` from Word first if you want that).
+
+**A few other things worth considering, not built:**
+- Inline image placement — right now regenerated documents always put
+  images at the end; marking a spot in the text itself (e.g.
+  `[[image 1]]`) to place them precisely would need a bit more editor
+  machinery.
+- Preserving Word formatting (headings, bold, italics) would mean
+  storing and editing rich text (HTML) instead of plain text — a
+  bigger change, but doable if the plain-text editing ever feels
+  limiting.
+- A "find and replace" across all text items in a project, for
+  correcting a recurring name or spelling across many documents at
+  once.
+
 ## Bulk edit, stats, printing, and touch dragging
 
 **Select items** (in a project's header) turns on checkboxes on each

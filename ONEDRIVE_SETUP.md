@@ -16,11 +16,13 @@ from registering the app once in Azure — a five-minute, one-time setup.
    directory and personal Microsoft accounts"* — this lets it work with
    either a personal or a work OneDrive.
 6. **Redirect URI**: set the platform dropdown to **Single-page
-   application (SPA)**, and enter your Netlify URL, e.g.
-   `https://researcharchive3.netlify.app`
+   application (SPA)**. If you'll only ever run this locally, add
+   `http://localhost:5173` here now (you can skip step 2 below). If you
+   also deploy it somewhere (e.g. Netlify), use that site's address
+   instead, e.g. `https://your-site-name.netlify.app`
 7. Click **Register**.
 
-## 2. Add a second redirect URI for local testing
+## 2. Add a second redirect URI for local testing (only needed if you also deploy this somewhere)
 
 1. On the app's page, go to **Authentication** in the left menu.
 2. Under the SPA platform you just added, click **Add URI** and add:
