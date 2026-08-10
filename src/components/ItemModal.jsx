@@ -132,6 +132,21 @@ export default function ItemModal({
           <img src={previewUrl} alt="" style={{ width: '100%', borderRadius: 6, marginBottom: 16, maxHeight: 260, objectFit: 'contain', background: '#D8D2C2' }} />
         )}
 
+        {previewUrl && item.file_type !== 'image' && (
+          <div style={{ marginBottom: 16 }}>
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noreferrer"
+              download={item.original_filename || undefined}
+              className="btn btn-outline"
+              style={{ display: 'inline-block', textDecoration: 'none' }}
+            >
+              Open original file{item.original_filename ? ` (${item.original_filename})` : ''}
+            </a>
+          </div>
+        )}
+
         {(parent || children.length > 0) && (
           <div className="version-chain">
             <strong style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#52544B' }}>Version chain</strong>
