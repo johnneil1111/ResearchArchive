@@ -74,6 +74,17 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
           loading="lazy"
           onClick={(e) => { e.stopPropagation(); selectMode ? cardClick() : onImageClick(item, thumbUrl) }}
         />
+      ) : item.file_type === 'document' ? (
+        <div
+          className="item-thumb-placeholder"
+          onClick={(e) => { e.stopPropagation(); cardClick() }}
+          style={{ display: 'block', textAlign: 'left', padding: '12px 14px', background: 'var(--paper)', color: 'var(--slate)' }}
+        >
+          <div style={{ fontSize: 10, letterSpacing: '0.06em', marginBottom: 6, color: 'var(--rust)' }}>DOCUMENT</div>
+          <div style={{ fontSize: 11.5, lineHeight: 1.4, textTransform: 'none', overflow: 'hidden', maxHeight: '4.2em' }}>
+            {(item.body_text || 'No text extracted').slice(0, 220)}
+          </div>
+        </div>
       ) : (
         <div className="item-thumb-placeholder" onClick={(e) => { e.stopPropagation(); cardClick() }}>
           {inView ? (item.file_type || 'file') : ''}

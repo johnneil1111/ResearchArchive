@@ -14,7 +14,11 @@ import Lightbox from './components/Lightbox'
 import OneDriveExportModal from './components/OneDriveExportModal'
 import BulkActionBar from './components/BulkActionBar'
 import StatsModal from './components/StatsModal'
+import SubjectIndexModal from './components/SubjectIndexModal'
+import TimelineView from './components/TimelineView'
+import ShareModal from './components/ShareModal'
 import { printHandlist } from './lib/printExport'
+import { exportFigureList } from './lib/docxExport'
 import { cacheGet, cacheSet } from './lib/offlineCache'
 
 export default function App() {
@@ -51,6 +55,9 @@ export default function App() {
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [showStats, setShowStats] = useState(false)
+  const [showSubjectIndex, setShowSubjectIndex] = useState(false)
+  const [shareTarget, setShareTarget] = useState(null) // array of items to share, or null
+  const [viewMode, setViewMode] = useState('grid') // 'grid' | 'timeline'
 
   // ---- auth ----
   useEffect(() => {
@@ -379,6 +386,22 @@ export default function App() {
     })
   }
 
+  async function handleExportFigureList() {
+    const folderNameById = Object.fromEntries(folders.map(f => [f.id, f.name]))
+    const selected = items.filter(i => selectedIds.has(i.id))
+    await exportFigureList({
+      title: `${activeProject?.name || 'Research Archive'} — figure list`,
+      items: selected,
+      folderNameById,
+    })
+  }
+
+  function handleSelectSubject(subject) {
+    setShowSubjectIndex(false)
+    setSearchValue(subject)
+    runSearch(subject)
+  }
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -393,6 +416,7 @@ export default function App() {
         onSearchSubmit={runSearch}
         onOpenOneDriveExport={() => setShowOneDriveExport(true)}
         onOpenStats={() => setShowStats(true)}
+        onOpenSubjectIndex={() => setShowSubjectIndex(true)}
       />
 
       <main className="main">
@@ -470,6 +494,8 @@ export default function App() {
                 onAddTag={bulkAddTag}
                 onDelete={bulkDelete}
                 onCancel={exitSelectMode}
+                onExportFigureList={handleExportFigureList}
+                onShare={() => setShareTarget(items.filter(i => selectedIds.has(i.id)))}
               />
             )}
 
@@ -487,22 +513,41 @@ export default function App() {
               onPrint={handlePrint}
             />
 
-            <Board
-              folders={folders}
-              activeFolderId={activeFolderId}
-              onSelectFolder={setActiveFolderId}
-              onEditFolder={(f) => { setEditingFolder(f); setShowFolderModal(true) }}
-              onNewFolder={() => { setEditingFolder(null); setShowFolderModal(true) }}
-              items={displayedItems}
-              onItemClick={setEditingItem}
-              onImageClick={(it, url) => { setLightboxItem(it); setLightboxUrl(url) }}
-              onMoveItem={moveItem}
-              onReorder={reorderItems}
-              allowReorder={filters.sortField === 'manual'}
-              selectMode={selectMode}
-              selectedIds={selectedIds}
-              onToggleSelect={toggleSelect}
-            />
+            <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+              <button
+                className={`folder-chip ${viewMode === 'grid' ? 'active' : ''}`}
+                onClick={() => setViewMode('grid')}
+              >
+                Grid
+              </button>
+              <button
+                className={`folder-chip ${viewMode === 'timeline' ? 'active' : ''}`}
+                onClick={() => setViewMode('timeline')}
+              >
+                Timeline
+              </button>
+            </div>
+
+            {viewMode === 'timeline' ? (
+              <TimelineView items={displayedItems} onItemClick={setEditingItem} />
+            ) : (
+              <Board
+                folders={folders}
+                activeFolderId={activeFolderId}
+                onSelectFolder={setActiveFolderId}
+                onEditFolder={(f) => { setEditingFolder(f); setShowFolderModal(true) }}
+                onNewFolder={() => { setEditingFolder(null); setShowFolderModal(true) }}
+                items={displayedItems}
+                onItemClick={setEditingItem}
+                onImageClick={(it, url) => { setLightboxItem(it); setLightboxUrl(url) }}
+                onMoveItem={moveItem}
+                onReorder={reorderItems}
+                allowReorder={filters.sortField === 'manual'}
+                selectMode={selectMode}
+                selectedIds={selectedIds}
+                onToggleSelect={toggleSelect}
+              />
+            )}
           </>
         ) : (
           <div className="empty-state" style={{ marginTop: 60 }}>
@@ -537,10 +582,29 @@ export default function App() {
           candidateItems={items}
           folders={folders}
           tagOptions={tagOptions}
+          projectName={activeProject?.name || projectNames[editingItem.project_id]}
           onSave={saveItem}
           onDelete={deleteItem}
           onClose={() => setEditingItem(null)}
           onCompare={(a, b) => setCompareItems([a, b])}
+          onShare={(it) => setShareTarget([it])}
+          onItemsChanged={() => { loadItems(activeProjectId); loadCounts() }}
+        />
+      )}
+
+      {shareTarget && (
+        <ShareModal
+          ownerId={ownerId}
+          items={shareTarget}
+          defaultTitle={shareTarget.length === 1 ? (shareTarget[0].title || 'Shared item') : `${activeProject?.name || 'Research Archive'} — ${shareTarget.length} items`}
+          onClose={() => setShareTarget(null)}
+        />
+      )}
+
+      {showSubjectIndex && (
+        <SubjectIndexModal
+          onClose={() => setShowSubjectIndex(false)}
+          onSelectSubject={handleSelectSubject}
         />
       )}
 

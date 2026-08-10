@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
+import * as mammoth from 'mammoth'
 import { supabase, BUCKET } from '../lib/supabase'
-import { hashFile, extractExif, ocrImage, terminateOcrWorker } from '../lib/fileTools'
+import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText } from '../lib/fileTools'
 
-function guessFileType(mime) {
-  if (mime.startsWith('image/')) return 'image'
-  if (mime === 'application/pdf') return 'pdf'
-  if (mime.startsWith('text/')) return 'text'
+const NEAR_DUPLICATE_THRESHOLD = 6 // out of 64 bits — lower = stricter match
+
+function guessFileType(file) {
+  if (file.type.startsWith('image/')) return 'image'
+  if (file.type === 'application/pdf') return 'pdf'
+  const name = file.name.toLowerCase()
+  if (name.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'document'
+  if (file.type.startsWith('text/')) return 'text'
   return 'other'
 }
 
 export default function UploadModal({ ownerId, projectId, folderId, onDone, onClose }) {
-  const [entries, setEntries] = useState([]) // { file, status, hash, duplicateTitle, include }
+  const [entries, setEntries] = useState([]) // { file, status, hash, phash, duplicateTitle, include }
   const [checking, setChecking] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [ocrEnabled, setOcrEnabled] = useState(false)
@@ -26,26 +31,45 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     setError('')
 
     const withHashes = await Promise.all(files.map(async file => ({
-      file, hash: await hashFile(file),
+      file,
+      hash: await hashFile(file),
+      phash: file.type.startsWith('image/') ? await perceptualHash(file).catch(() => null) : null,
     })))
 
     const hashes = withHashes.map(w => w.hash)
-    const { data: existing } = await supabase
-      .from('items')
-      .select('title, file_hash')
-      .eq('owner_id', ownerId)
-      .in('file_hash', hashes)
+    const { data: exact } = await supabase
+      .from('items').select('title, file_hash')
+      .eq('owner_id', ownerId).in('file_hash', hashes)
+    const exactMap = new Map((exact || []).map(i => [i.file_hash, i.title]))
 
-    const existingMap = new Map((existing || []).map(i => [i.file_hash, i.title]))
+    // Only fetch phash rows if we actually have images to compare — this can
+    // be a wide scan across the whole archive, so skip it otherwise.
+    let existingPhashes = []
+    if (withHashes.some(w => w.phash)) {
+      const { data } = await supabase
+        .from('items').select('title, phash')
+        .eq('owner_id', ownerId).not('phash', 'is', null)
+      existingPhashes = data || []
+    }
 
-    setEntries(withHashes.map(({ file, hash }) => {
-      const duplicateTitle = existingMap.get(hash)
-      return {
-        file, hash,
-        status: duplicateTitle ? 'duplicate' : 'ready',
-        duplicateTitle,
-        include: !duplicateTitle,
+    setEntries(withHashes.map(({ file, hash, phash }) => {
+      const exactTitle = exactMap.get(hash)
+      if (exactTitle) {
+        return { file, hash, phash, status: 'duplicate', duplicateTitle: exactTitle, include: false }
       }
+      if (phash) {
+        let best = null
+        for (const existing of existingPhashes) {
+          const dist = hammingDistance(phash, existing.phash)
+          if (dist <= NEAR_DUPLICATE_THRESHOLD && (!best || dist < best.dist)) {
+            best = { dist, title: existing.title }
+          }
+        }
+        if (best) {
+          return { file, hash, phash, status: 'near-duplicate', duplicateTitle: best.title, include: true }
+        }
+      }
+      return { file, hash, phash, status: 'ready', duplicateTitle: null, include: true }
     }))
     setChecking(false)
   }
@@ -64,10 +88,11 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     let done = 0
     for (const entry of entries) {
       if (!entry.include) continue
-      const { file, hash } = entry
-      const fileType = guessFileType(file.type)
+      const { file, hash, phash } = entry
+      const fileType = guessFileType(file)
 
       let datePrecise = null
+      let dateEstimatedYear = null
       let location = null
       if (fileType === 'image') {
         setStageLabel(`Reading photo details ${done + 1} / ${toUpload.length}…`)
@@ -80,6 +105,22 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
       if (ocrEnabled && fileType === 'image') {
         setStageLabel(`Running OCR ${done + 1} / ${toUpload.length}…`)
         try { ocrText = await ocrImage(file) } catch { ocrText = null }
+        if (!datePrecise) {
+          const guessedYear = guessYearFromText(ocrText)
+          if (guessedYear) dateEstimatedYear = guessedYear
+        }
+      }
+
+      let bodyText = null
+      if (fileType === 'document') {
+        setStageLabel(`Reading document ${done + 1} / ${toUpload.length}…`)
+        try {
+          const arrayBuffer = await file.arrayBuffer()
+          const result = await mammoth.extractRawText({ arrayBuffer })
+          bodyText = result.value?.trim() || null
+        } catch {
+          bodyText = null // .doc (old binary format) isn't supported — item still gets created, just without extracted text
+        }
       }
 
       setStageLabel(`Uploading ${done + 1} / ${toUpload.length}…`)
@@ -101,10 +142,13 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         file_type: fileType,
         thumbnail_path: fileType === 'image' ? path : null,
         file_hash: hash,
+        phash: phash || null,
         original_filename: file.name,
         date_precise: datePrecise,
+        date_estimated_year: dateEstimatedYear,
         location,
         ocr_text: ocrText,
+        body_text: bodyText,
       })
       done += 1
     }
@@ -120,7 +164,8 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     onDone()
   }
 
-  const duplicateCount = entries.filter(e => e.status === 'duplicate').length
+  const exactCount = entries.filter(e => e.status === 'duplicate').length
+  const nearCount = entries.filter(e => e.status === 'near-duplicate').length
   const includedCount = entries.filter(e => e.include).length
 
   return (
@@ -130,6 +175,8 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         <p style={{ fontSize: 13, color: '#52544B', marginTop: -10 }}>
           Select one file or many. Each becomes a new item titled from its file name.
           Photos get their capture date and GPS location pulled from EXIF data automatically.
+          Word documents (.docx) become editable text items — their content is extracted
+          automatically and can be edited inside the app afterwards.
         </p>
 
         <div className="field">
@@ -140,7 +187,8 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         <div className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <input type="checkbox" id="ocr-toggle" checked={ocrEnabled} onChange={e => setOcrEnabled(e.target.checked)} disabled={uploading} style={{ width: 'auto' }} />
           <label htmlFor="ocr-toggle" style={{ textTransform: 'none', fontWeight: 400, fontSize: 13, letterSpacing: 0 }}>
-            Run OCR on these images (press cuttings / scanned text — adds a few seconds per image)
+            Run OCR on these images (press cuttings / scanned text — adds a few seconds per image,
+            and suggests a year from any date printed in the text)
           </label>
         </div>
 
@@ -152,13 +200,18 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
               <label key={i} style={{
                 display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px',
                 fontSize: 12.5, borderBottom: '1px solid #D8D2C2', cursor: 'pointer',
-                background: entry.status === 'duplicate' ? '#F7EFE7' : 'transparent',
+                background: entry.status === 'duplicate' ? '#F7EFE7' : entry.status === 'near-duplicate' ? '#FBF3E6' : 'transparent',
               }}>
                 <input type="checkbox" checked={entry.include} onChange={() => toggleInclude(i)} disabled={uploading} />
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.file.name}</span>
                 {entry.status === 'duplicate' && (
                   <span style={{ color: '#A8432E', fontSize: 11, flexShrink: 0 }}>
-                    possible duplicate of “{entry.duplicateTitle || 'existing item'}”
+                    exact duplicate of “{entry.duplicateTitle || 'existing item'}”
+                  </span>
+                )}
+                {entry.status === 'near-duplicate' && (
+                  <span style={{ color: '#B08D3E', fontSize: 11, flexShrink: 0 }}>
+                    looks similar to “{entry.duplicateTitle}” — review
                   </span>
                 )}
               </label>
@@ -166,10 +219,10 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
           </div>
         )}
 
-        {duplicateCount > 0 && (
+        {(exactCount > 0 || nearCount > 0) && (
           <p style={{ fontSize: 11.5, color: '#52544B', marginTop: 6 }}>
-            {duplicateCount} file(s) matched an existing item's contents exactly and are unchecked by default.
-            Tick them if you want to upload anyway.
+            {exactCount > 0 && <>{exactCount} exact match(es) unchecked by default. </>}
+            {nearCount > 0 && <>{nearCount} visually similar (but not identical) file(s) flagged for review — left checked, since they may be a genuine crop or modified version worth keeping.</>}
           </p>
         )}
 

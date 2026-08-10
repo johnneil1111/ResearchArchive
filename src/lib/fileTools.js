@@ -43,3 +43,50 @@ export async function terminateOcrWorker() {
     sharedWorker = null
   }
 }
+
+/**
+ * Perceptual "average hash" of an image — an 8x8 grayscale thumbnail
+ * reduced to a 64-bit on/off pattern. Two images with a small Hamming
+ * distance between their hashes look visually similar, even if the files
+ * differ (different resolution, re-save, minor crop) — unlike the exact
+ * SHA-256 hash, which only catches byte-for-byte identical files.
+ */
+export async function perceptualHash(file) {
+  const size = 8
+  const bitmap = await createImageBitmap(file)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(bitmap, 0, 0, size, size)
+  const { data } = ctx.getImageData(0, 0, size, size)
+
+  const gray = []
+  for (let i = 0; i < data.length; i += 4) {
+    gray.push((data[i] + data[i + 1] + data[i + 2]) / 3)
+  }
+  const avg = gray.reduce((a, b) => a + b, 0) / gray.length
+  return gray.map(v => (v >= avg ? '1' : '0')).join('')
+}
+
+/** Number of differing bits between two same-length hash strings. */
+export function hammingDistance(a, b) {
+  if (!a || !b || a.length !== b.length) return Infinity
+  let count = 0
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) count++
+  return count
+}
+
+/**
+ * Looks for a plausible 4-digit year (1800–2099) in OCR'd text — cuttings
+ * often have a printed date — to suggest as the estimated year. Returns
+ * null if nothing plausible is found.
+ */
+export function guessYearFromText(text) {
+  if (!text) return null
+  const matches = text.match(/\b(18|19|20)\d{2}\b/g)
+  if (!matches || matches.length === 0) return null
+  const currentYear = new Date().getFullYear()
+  const plausible = matches.map(Number).filter(y => y <= currentYear)
+  return plausible.length ? plausible[0] : null
+}

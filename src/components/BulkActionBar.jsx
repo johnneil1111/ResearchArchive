@@ -3,6 +3,7 @@ import { useState } from 'react'
 export default function BulkActionBar({
   count, projects, currentProjectId, folders,
   onSetVersionType, onMoveToProject, onMoveToFolder, onAddTag, onDelete, onCancel,
+  onExportFigureList, onShare,
 }) {
   const [versionType, setVersionType] = useState('original')
   const [targetProject, setTargetProject] = useState(currentProjectId)
@@ -60,6 +61,13 @@ export default function BulkActionBar({
         {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
       <button style={btnStyle} onClick={() => onMoveToProject(targetProject)}>Move to project</button>
+
+      <span style={{ opacity: 0.5 }}>|</span>
+
+      <span style={{ opacity: 0.5 }}>|</span>
+
+      <button style={btnStyle} onClick={onExportFigureList}>Export figure list (Word)</button>
+      <button style={btnStyle} onClick={onShare}>Share…</button>
 
       <span style={{ opacity: 0.5 }}>|</span>
 
