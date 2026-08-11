@@ -69,6 +69,30 @@ export async function perceptualHash(file) {
   return gray.map(v => (v >= avg ? '1' : '0')).join('')
 }
 
+/**
+ * Downscale an image file to a small JPEG for use as a grid thumbnail.
+ * Keeps aspect ratio, caps the longer edge at maxDim. This is what the
+ * board/masonry grid should load instead of the full-resolution original —
+ * it's typically 95%+ smaller, which is the difference between browsing
+ * the archive costing kilobytes vs megabytes per card.
+ */
+export async function generateThumbnail(file, maxDim = 480, quality = 0.75) {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height))
+  const w = Math.round(bitmap.width * scale)
+  const h = Math.round(bitmap.height * scale)
+
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(bitmap, 0, 0, w, h)
+
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+  bitmap.close?.()
+  return blob // null if the browser couldn't encode it — caller should fall back to the original
+}
+
 /** Number of differing bits between two same-length hash strings. */
 export function hammingDistance(a, b) {
   if (!a || !b || a.length !== b.length) return Infinity

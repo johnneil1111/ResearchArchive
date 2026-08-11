@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as mammoth from 'mammoth'
 import { supabase, BUCKET } from '../lib/supabase'
-import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText } from '../lib/fileTools'
+import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail } from '../lib/fileTools'
 
 const NEAR_DUPLICATE_THRESHOLD = 6 // out of 64 bits — lower = stricter match
 
@@ -124,12 +124,32 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
       }
 
       setStageLabel(`Uploading ${done + 1} / ${toUpload.length}…`)
-      const path = `${ownerId}/${projectId}/${crypto.randomUUID()}-${file.name}`
+      const uid = crypto.randomUUID()
+      const path = `${ownerId}/${projectId}/${uid}-${file.name}`
       const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
       if (uploadErr) {
         setError(`Failed to upload ${file.name}: ${uploadErr.message}`)
         setUploading(false)
         return
+      }
+
+      // Generate and upload a small thumbnail alongside the original, so the
+      // board grid never has to pull the full-resolution file just to show
+      // a card. Falls back to the original path if thumbnailing fails for
+      // any reason (unsupported format, browser quirk) — nothing is lost,
+      // it just means that one item won't get the egress saving.
+      let thumbPath = path
+      if (fileType === 'image') {
+        try {
+          const thumbBlob = await generateThumbnail(file)
+          if (thumbBlob) {
+            thumbPath = `${ownerId}/${projectId}/thumbs/${uid}-thumb.jpg`
+            const { error: thumbErr } = await supabase.storage.from(BUCKET).upload(thumbPath, thumbBlob)
+            if (thumbErr) thumbPath = path // upload failed — fall back rather than block the whole item
+          }
+        } catch {
+          thumbPath = path
+        }
       }
 
       rows.push({
@@ -140,7 +160,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         version_type: 'original',
         file_path: path,
         file_type: fileType,
-        thumbnail_path: fileType === 'image' ? path : null,
+        thumbnail_path: fileType === 'image' ? thumbPath : null,
         file_hash: hash,
         phash: phash || null,
         original_filename: file.name,

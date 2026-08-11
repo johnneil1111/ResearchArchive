@@ -14,6 +14,7 @@ import Lightbox from './components/Lightbox'
 import OneDriveExportModal from './components/OneDriveExportModal'
 import BulkActionBar from './components/BulkActionBar'
 import StatsModal from './components/StatsModal'
+import ThumbnailBackfillModal from './components/ThumbnailBackfillModal'
 import SubjectIndexModal from './components/SubjectIndexModal'
 import TimelineView from './components/TimelineView'
 import ShareModal from './components/ShareModal'
@@ -55,6 +56,7 @@ export default function App() {
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [showStats, setShowStats] = useState(false)
+  const [showThumbnailBackfill, setShowThumbnailBackfill] = useState(false)
   const [showSubjectIndex, setShowSubjectIndex] = useState(false)
   const [shareTarget, setShareTarget] = useState(null) // array of items to share, or null
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'timeline'
@@ -417,6 +419,7 @@ export default function App() {
         onOpenOneDriveExport={() => setShowOneDriveExport(true)}
         onOpenStats={() => setShowStats(true)}
         onOpenSubjectIndex={() => setShowSubjectIndex(true)}
+        onOpenThumbnailBackfill={() => setShowThumbnailBackfill(true)}
       />
 
       <main className="main">
@@ -634,6 +637,10 @@ export default function App() {
 
       {showStats && (
         <StatsModal projects={projects} onClose={() => setShowStats(false)} />
+      )}
+
+      {showThumbnailBackfill && (
+        <ThumbnailBackfillModal ownerId={ownerId} onClose={() => setShowThumbnailBackfill(false)} />
       )}
 
       {showUpload && (
