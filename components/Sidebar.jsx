@@ -1,6 +1,6 @@
 export default function Sidebar({
   projects, activeProjectId, onSelectProject, onNewProject, onSignOut, itemCounts,
-  searchValue, onSearchChange, onSearchSubmit, onOpenOneDriveExport, onOpenStats, onOpenSubjectIndex,
+  searchValue, onSearchChange, onSearchSubmit, onOpenOneDriveExport, onOpenStats, onOpenSubjectIndex, onOpenThumbnailBackfill,
 }) {
   const total = Object.values(itemCounts).reduce((a, b) => a + b, 0)
 
@@ -68,6 +68,14 @@ export default function Sidebar({
         onClick={onOpenSubjectIndex}
       >
         Subject index
+      </button>
+
+      <button
+        className="sidebar-add"
+        style={{ marginTop: 8, borderStyle: 'solid' }}
+        onClick={onOpenThumbnailBackfill}
+      >
+        Generate thumbnails
       </button>
 
       <button
