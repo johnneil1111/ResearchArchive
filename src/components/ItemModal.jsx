@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import * as mammoth from 'mammoth'
 import { supabase, BUCKET, getSignedUrl } from '../lib/supabase'
 import { regenerateTextDocx } from '../lib/docxExport'
+import { shareOrDownloadFile } from '../lib/shareFile'
+import SaveToOneDriveModal from './SaveToOneDriveModal'
 
 export default function ItemModal({
   item, candidateItems, folders, tagOptions, projectName,
@@ -24,6 +27,11 @@ export default function ItemModal({
   const [citationCopied, setCitationCopied] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
   const [regenerateError, setRegenerateError] = useState('')
+  const [replacing, setReplacing] = useState(false)
+  const [replaceError, setReplaceError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sendNotice, setSendNotice] = useState('')
+  const [showSaveToOneDrive, setShowSaveToOneDrive] = useState(false)
 
   useEffect(() => {
     if (item.file_path) getSignedUrl(item.file_path).then(setPreviewUrl)
@@ -42,6 +50,7 @@ export default function ItemModal({
   // Items linked to this one as their source (children), plus the parent itself.
   const parent = candidateItems.find(i => i.id === item.parent_item_id)
   const children = candidateItems.filter(i => i.parent_item_id === item.id)
+  const currentFolderName = folders.find(f => f.id === folderId)?.name
 
   const isDocument = item.file_type === 'document'
   const availableImages = candidateItems.filter(i => i.file_type === 'image' && i.id !== item.id)
@@ -68,6 +77,70 @@ export default function ItemModal({
       ;[next[index], next[target]] = [next[target], next[index]]
       return next
     })
+  }
+
+  // Brings a file edited in Word (or any other app) back into the archive
+  // as a new linked version of this document — same "original / modified"
+  // chain the app already uses for images, so nothing is silently overwritten.
+  async function handleReplaceWithEditedFile(file) {
+    setReplacing(true)
+    setReplaceError('')
+    try {
+      let extractedBody = null
+      try {
+        const arrayBuffer = await file.arrayBuffer()
+        const result = await mammoth.extractRawText({ arrayBuffer })
+        extractedBody = result.value?.trim() || null
+      } catch {
+        extractedBody = null // older .doc files aren't supported by mammoth — item is still saved, just without extracted text
+      }
+
+      const path = `${item.owner_id}/${item.project_id}/${crypto.randomUUID()}-${file.name}`
+      const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
+      if (uploadErr) throw uploadErr
+
+      const { error: insertErr } = await supabase.from('items').insert({
+        owner_id: item.owner_id,
+        project_id: item.project_id,
+        folder_id: item.folder_id,
+        title: title ? `${title} (edited)` : 'Edited document',
+        subject,
+        location,
+        date_precise: datePrecise || null,
+        date_estimated_year: dateEstYear ? parseInt(dateEstYear, 10) : null,
+        version_type: 'modified',
+        parent_item_id: item.id,
+        file_path: path,
+        file_type: 'document',
+        original_filename: file.name,
+        body_text: extractedBody,
+        tags: tags.split(',').map(t => t.trim()).filter(Boolean),
+      })
+      if (insertErr) throw insertErr
+      onItemsChanged?.()
+      onClose()
+    } catch (e) {
+      setReplaceError(e.message || 'Could not save the edited file.')
+    }
+    setReplacing(false)
+  }
+
+  async function handleSendDocument() {
+    if (!previewUrl) return
+    setSending(true)
+    setSendNotice('')
+    try {
+      const blob = await (await fetch(previewUrl)).blob()
+      const filename = item.original_filename || `${title || 'document'}.docx`
+      const result = await shareOrDownloadFile(blob, filename, title)
+      if (result === 'downloaded') {
+        setSendNotice('Your browser can\u2019t attach files directly, so it was downloaded instead — attach it from there.')
+        setTimeout(() => setSendNotice(''), 6000)
+      }
+    } catch (e) {
+      setSendNotice(e.message || 'Could not prepare the file to send.')
+    }
+    setSending(false)
   }
 
   async function handleRegenerate(saveAsVersion) {
@@ -134,16 +207,35 @@ export default function ItemModal({
 
         {previewUrl && item.file_type !== 'image' && (
           <div style={{ marginBottom: 16 }}>
-            <a
-              href={previewUrl}
-              target="_blank"
-              rel="noreferrer"
-              download={item.original_filename || undefined}
-              className="btn btn-outline"
-              style={{ display: 'inline-block', textDecoration: 'none' }}
-            >
-              Open original file{item.original_filename ? ` (${item.original_filename})` : ''}
-            </a>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noreferrer"
+                download={item.original_filename || undefined}
+                className="btn btn-outline"
+                style={{ display: 'inline-block', textDecoration: 'none' }}
+              >
+                {isDocument ? 'Open in Word' : 'Open original file'}{item.original_filename ? ` (${item.original_filename})` : ''}
+              </a>
+              {isDocument && (
+                <>
+                  <button type="button" className="btn btn-outline" onClick={handleSendDocument} disabled={sending}>
+                    {sending ? 'Preparing…' : 'Send as attachment'}
+                  </button>
+                  <button type="button" className="btn btn-outline" onClick={() => setShowSaveToOneDrive(true)}>
+                    Save to OneDrive
+                  </button>
+                </>
+              )}
+            </div>
+            {isDocument && (
+              <p style={{ fontSize: 11.5, color: 'var(--slate)', marginTop: 6 }}>
+                Downloads the actual .docx with its formatting intact — open it in Word, make your changes, then use
+                "Bring back edited file" below to save what you did as a new version here.
+              </p>
+            )}
+            {sendNotice && <p style={{ fontSize: 12, color: 'var(--slate)', marginTop: 6 }}>{sendNotice}</p>}
           </div>
         )}
 
@@ -260,6 +352,18 @@ export default function ItemModal({
         {isDocument && (
           <>
             <div className="field">
+              <label>Bring back edited file — after editing the .docx in Word, choose it here to save your changes as a new version</label>
+              <input
+                type="file"
+                accept=".doc,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                disabled={replacing}
+                onChange={e => { const f = e.target.files?.[0]; if (f) handleReplaceWithEditedFile(f) }}
+              />
+              {replacing && <p className="mono" style={{ fontSize: 12.5, marginTop: 4 }}>Saving…</p>}
+              {replaceError && <div className="login-error">{replaceError}</div>}
+            </div>
+
+            <div className="field">
               <label>Document text (extracted from the Word file — edit freely; formatting like bold/italics isn't preserved, plain text only)</label>
               <textarea value={bodyText} onChange={e => setBodyText(e.target.value)} style={{ minHeight: 200 }} />
             </div>
@@ -333,6 +437,15 @@ export default function ItemModal({
           </div>
         </div>
       </div>
+
+      {showSaveToOneDrive && (
+        <SaveToOneDriveModal
+          item={item}
+          projectName={projectName}
+          folderName={currentFolderName}
+          onClose={() => setShowSaveToOneDrive(false)}
+        />
+      )}
     </div>
   )
 }

@@ -18,6 +18,7 @@ import ThumbnailBackfillModal from './components/ThumbnailBackfillModal'
 import SubjectIndexModal from './components/SubjectIndexModal'
 import TimelineView from './components/TimelineView'
 import ShareModal from './components/ShareModal'
+import ImageEditor from './components/ImageEditor'
 import { printHandlist } from './lib/printExport'
 import { exportFigureList } from './lib/docxExport'
 import { cacheGet, cacheSet } from './lib/offlineCache'
@@ -40,6 +41,7 @@ export default function App() {
   const [compareItems, setCompareItems] = useState(null) // [itemA, itemB]
   const [lightboxItem, setLightboxItem] = useState(null)
   const [lightboxUrl, setLightboxUrl] = useState(null)
+  const [editingImageItem, setEditingImageItem] = useState(null)
   const [showOneDriveExport, setShowOneDriveExport] = useState(false)
 
   const [isOffline, setIsOffline] = useState(!navigator.onLine)
@@ -625,6 +627,15 @@ export default function App() {
           preloadedUrl={lightboxUrl}
           onClose={() => { setLightboxItem(null); setLightboxUrl(null) }}
           onEditMetadata={(it) => { setLightboxItem(null); setLightboxUrl(null); setEditingItem(it) }}
+          onEditImage={(it) => { setLightboxItem(null); setLightboxUrl(null); setEditingImageItem(it) }}
+        />
+      )}
+
+      {editingImageItem && (
+        <ImageEditor
+          item={editingImageItem}
+          onClose={() => setEditingImageItem(null)}
+          onSaved={() => { setEditingImageItem(null); loadItems(activeProjectId); loadCounts() }}
         />
       )}
 
