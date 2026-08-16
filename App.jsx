@@ -351,6 +351,7 @@ export default function App() {
     await supabase.from('items').update(fields).eq('id', itemId)
     setEditingItem(null)
     loadItems(activeProjectId)
+    loadCounts() // fields can now include project_id (moving the item), which shifts per-project counts
   }
 
   async function deleteItem(itemId) {
@@ -617,6 +618,7 @@ export default function App() {
           item={editingItem}
           candidateItems={items}
           folders={folders}
+          projects={projects}
           tagOptions={tagOptions}
           projectName={activeProject?.name || projectNames[editingItem.project_id]}
           onSave={saveItem}

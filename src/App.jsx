@@ -97,10 +97,25 @@ export default function App() {
   }, [activeProjectId])
 
   const loadCounts = useCallback(async () => {
-    const { data } = await supabase.from('items').select('id, project_id')
-    if (!data) return
+    // PostgREST caps any unbounded select() at 1000 rows (Supabase's default
+    // "Max Rows" API setting), so once the archive passes 1000 items this has
+    // to be paged through in batches rather than fetched in one call — same
+    // pattern used in StatsModal/SubjectIndexModal/ThumbnailBackfillModal.
+    let all = []
+    let from = 0
+    const pageSize = 1000
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const { data, error } = await supabase
+        .from('items').select('id, project_id')
+        .range(from, from + pageSize - 1)
+      if (error || !data) break
+      all = all.concat(data)
+      if (data.length < pageSize) break
+      from += pageSize
+    }
     const counts = {}
-    for (const row of data) {
+    for (const row of all) {
       counts[row.project_id] = (counts[row.project_id] || 0) + 1
     }
     setItemCounts(counts)
@@ -141,17 +156,33 @@ export default function App() {
 
   const loadItems = useCallback(async (projectId) => {
     if (!projectId) { setItems([]); return }
-    const { data, error } = await supabase
-      .from('items').select('*').eq('project_id', projectId)
-      .order('sort_order', { ascending: true, nullsFirst: false })
-      .order('created_at', { ascending: false })
-    if (error || !data) {
+    // Paged the same way as loadCounts above — a project with more than 1000
+    // items would otherwise silently lose everything past the PostgREST
+    // 1000-row cap, which is what made new items look like they weren't
+    // being saved once a project crossed that size.
+    let all = []
+    let from = 0
+    const pageSize = 1000
+    let sawError = false
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const { data, error } = await supabase
+        .from('items').select('*').eq('project_id', projectId)
+        .order('sort_order', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .range(from, from + pageSize - 1)
+      if (error || !data) { sawError = true; break }
+      all = all.concat(data)
+      if (data.length < pageSize) break
+      from += pageSize
+    }
+    if (sawError && all.length === 0) {
       const cached = cacheGet(`items:${projectId}`)
       if (cached) setItems(cached)
       return
     }
-    setItems(data)
-    cacheSet(`items:${projectId}`, data)
+    setItems(all)
+    cacheSet(`items:${projectId}`, all)
   }, [])
 
   useEffect(() => {
@@ -320,6 +351,7 @@ export default function App() {
     await supabase.from('items').update(fields).eq('id', itemId)
     setEditingItem(null)
     loadItems(activeProjectId)
+    loadCounts() // fields can now include project_id (moving the item), which shifts per-project counts
   }
 
   async function deleteItem(itemId) {
@@ -586,6 +618,7 @@ export default function App() {
           item={editingItem}
           candidateItems={items}
           folders={folders}
+          projects={projects}
           tagOptions={tagOptions}
           projectName={activeProject?.name || projectNames[editingItem.project_id]}
           onSave={saveItem}

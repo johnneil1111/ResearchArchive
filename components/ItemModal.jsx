@@ -6,7 +6,7 @@ import { shareOrDownloadFile } from '../lib/shareFile'
 import SaveToOneDriveModal from './SaveToOneDriveModal'
 
 export default function ItemModal({
-  item, candidateItems, folders, tagOptions, projectName,
+  item, candidateItems, folders, projects, tagOptions, projectName,
   onSave, onDelete, onClose, onCompare, onShare, onItemsChanged,
 }) {
   const [title, setTitle] = useState(item.title || '')
@@ -16,6 +16,9 @@ export default function ItemModal({
   const [dateEstYear, setDateEstYear] = useState(item.date_estimated_year || '')
   const [versionType, setVersionType] = useState(item.version_type || 'original')
   const [parentId, setParentId] = useState(item.parent_item_id || '')
+  const [projectId, setProjectId] = useState(item.project_id || '')
+  const [targetFolders, setTargetFolders] = useState(folders)
+  const [loadingTargetFolders, setLoadingTargetFolders] = useState(false)
   const [folderId, setFolderId] = useState(item.folder_id || '')
   const [notes, setNotes] = useState(item.notes || '')
   const [ocrText, setOcrText] = useState(item.ocr_text || '')
@@ -37,10 +40,32 @@ export default function ItemModal({
     if (item.file_path) getSignedUrl(item.file_path).then(setPreviewUrl)
   }, [item.file_path])
 
+  // Folders belong to a single project, so the folder list on screen has to
+  // track whichever project is currently selected — not just the one this
+  // item started in. Moving back to the original project restores the
+  // already-loaded `folders` prop instead of re-fetching it.
+  async function handleProjectChange(newProjectId) {
+    setProjectId(newProjectId)
+    if (newProjectId === item.project_id) {
+      setTargetFolders(folders)
+      setFolderId(item.folder_id || '')
+      return
+    }
+    setFolderId('')
+    setLoadingTargetFolders(true)
+    const { data } = await supabase
+      .from('folders').select('*').eq('project_id', newProjectId)
+      .order('sort_order').order('created_at')
+    setTargetFolders(data || [])
+    setLoadingTargetFolders(false)
+  }
+
+  const selectedProjectName = (projects || []).find(p => p.id === projectId)?.name || projectName
+
   function copyCitation() {
-    const folderName = folders.find(f => f.id === folderId)?.name
+    const folderName = targetFolders.find(f => f.id === folderId)?.name
     const dateStr = datePrecise || (dateEstYear ? `c. ${dateEstYear}` : undefined)
-    const parts = ['Research Archive', projectName, folderName, title || 'Untitled'].filter(Boolean)
+    const parts = ['Research Archive', selectedProjectName, folderName, title || 'Untitled'].filter(Boolean)
     const citation = `${parts.join(' / ')}${dateStr ? `, ${dateStr}` : ''}`
     navigator.clipboard.writeText(citation)
     setCitationCopied(true)
@@ -50,7 +75,7 @@ export default function ItemModal({
   // Items linked to this one as their source (children), plus the parent itself.
   const parent = candidateItems.find(i => i.id === item.parent_item_id)
   const children = candidateItems.filter(i => i.parent_item_id === item.id)
-  const currentFolderName = folders.find(f => f.id === folderId)?.name
+  const currentFolderName = targetFolders.find(f => f.id === folderId)?.name
 
   const isDocument = item.file_type === 'document'
   const availableImages = candidateItems.filter(i => i.file_type === 'image' && i.id !== item.id)
@@ -187,6 +212,7 @@ export default function ItemModal({
       date_estimated_year: dateEstYear ? parseInt(dateEstYear, 10) : null,
       version_type: versionType,
       parent_item_id: parentId || null,
+      project_id: projectId || item.project_id,
       folder_id: folderId || null,
       notes,
       ocr_text: ocrText.trim() || null,
@@ -293,11 +319,26 @@ export default function ItemModal({
           </div>
         </div>
 
+        {projects && projects.length > 0 && (
+          <div className="field">
+            <label>Project</label>
+            <select value={projectId} onChange={e => handleProjectChange(e.target.value)}>
+              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            {projectId !== item.project_id && (
+              <p style={{ fontSize: 11, color: 'var(--slate)', marginTop: 4 }}>
+                Moving to {selectedProjectName} on save — its folder list is shown below. Any version links to items
+                left behind in {projectName} will still work, but won't show up in this project's item picker.
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="field">
-          <label>Folder</label>
-          <select value={folderId} onChange={e => setFolderId(e.target.value)}>
+          <label>Folder{loadingTargetFolders ? ' (loading…)' : ''}</label>
+          <select value={folderId} onChange={e => setFolderId(e.target.value)} disabled={loadingTargetFolders}>
             <option value="">— Unfiled —</option>
-            {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {targetFolders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
 
