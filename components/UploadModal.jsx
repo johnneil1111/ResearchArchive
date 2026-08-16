@@ -5,6 +5,26 @@ import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, ha
 
 const NEAR_DUPLICATE_THRESHOLD = 6 // out of 64 bits — lower = stricter match
 
+// PostgREST caps any unbounded select() at 1000 rows, so duplicate-checking
+// against a whole archive over that size needs to be paged through — same
+// pattern used elsewhere in the app (StatsModal, SubjectIndexModal, etc.).
+// Takes a factory rather than a built query, since a query builder can't be
+// safely re-executed with a different range once it's already been awaited.
+async function fetchAllRows(buildQuery) {
+  let all = []
+  let from = 0
+  const pageSize = 1000
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const { data, error } = await buildQuery().range(from, from + pageSize - 1)
+    if (error || !data) break
+    all = all.concat(data)
+    if (data.length < pageSize) break
+    from += pageSize
+  }
+  return all
+}
+
 function guessFileType(file) {
   if (file.type.startsWith('image/')) return 'image'
   if (file.type === 'application/pdf') return 'pdf'
@@ -46,10 +66,9 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     // be a wide scan across the whole archive, so skip it otherwise.
     let existingPhashes = []
     if (withHashes.some(w => w.phash)) {
-      const { data } = await supabase
+      existingPhashes = await fetchAllRows(() => supabase
         .from('items').select('title, phash')
-        .eq('owner_id', ownerId).not('phash', 'is', null)
-      existingPhashes = data || []
+        .eq('owner_id', ownerId).not('phash', 'is', null))
     }
 
     setEntries(withHashes.map(({ file, hash, phash }) => {
