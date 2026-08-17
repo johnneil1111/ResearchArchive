@@ -95,6 +95,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
         {item.subject && <p style={{ fontSize: 13.5, color: '#52544B', margin: '0 0 5px' }}>{item.subject}</p>}
         <div className="item-meta-row">
           <span className={`version-badge ${item.version_type}`}>{item.version_type}</span>
+          {item.image_quality && <span className={`quality-badge quality-${item.image_quality}`}>{item.image_quality}</span>}
           {dateLabel && <span className="mono">{dateLabel}</span>}
         </div>
         {item.location && <div className="item-meta-row">{item.location}</div>}

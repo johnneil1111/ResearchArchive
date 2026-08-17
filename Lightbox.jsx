@@ -1,12 +1,95 @@
-import { useEffect, useState } from 'react'
-import { getSignedUrl } from '../lib/supabase'
+import { useEffect, useRef, useState } from 'react'
+import { supabase, BUCKET, getSignedUrl } from '../lib/supabase'
+import { shareOrDownloadFile, downloadFile } from '../lib/shareFile'
+import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
-export default function Lightbox({ item, preloadedUrl, onEditMetadata, onClose }) {
+export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditImage, onSaved, onClose }) {
+  // The lightbox itself always shows the full-resolution original — thumbnail_path
+  // is only ever used for the board grid, never here.
   const [url, setUrl] = useState(preloadedUrl || null)
+  const [working, setWorking] = useState('') // '' | 'download' | 'send' | 'replace'
+  const [notice, setNotice] = useState('')
+  const replaceInputRef = useRef(null)
 
   useEffect(() => {
     if (!preloadedUrl && item.file_path) getSignedUrl(item.file_path).then(setUrl)
   }, [item.file_path, preloadedUrl])
+
+  async function handleDownload() {
+    if (!url) return
+    setWorking('download')
+    try {
+      const blob = await (await fetch(url)).blob()
+      downloadFile(blob, item.original_filename || `${item.title || 'image'}.jpg`)
+    } catch {
+      setNotice('Could not download the file.')
+      setTimeout(() => setNotice(''), 4000)
+    }
+    setWorking('')
+  }
+
+  async function handleSend() {
+    if (!url) return
+    setWorking('send')
+    try {
+      const blob = await (await fetch(url)).blob()
+      const result = await shareOrDownloadFile(blob, item.original_filename || `${item.title || 'image'}.jpg`, item.title)
+      if (result === 'downloaded') {
+        setNotice('Your browser can\u2019t attach files directly, so the image was downloaded instead.')
+        setTimeout(() => setNotice(''), 5000)
+      }
+    } catch {
+      setNotice('Could not prepare the file to send.')
+      setTimeout(() => setNotice(''), 4000)
+    }
+    setWorking('')
+  }
+
+  async function handleReplaceWithEditedFile(file) {
+    setWorking('replace')
+    setNotice('')
+    try {
+      const uid = crypto.randomUUID()
+      const path = `${item.owner_id}/${item.project_id}/${uid}-${file.name}`
+      const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
+      if (uploadErr) throw uploadErr
+
+      let thumbPath = path
+      try {
+        const thumbBlob = await generateThumbnail(file)
+        if (thumbBlob) {
+          const tPath = `${item.owner_id}/${item.project_id}/thumbs/${uid}-thumb.jpg`
+          const { error: thumbErr } = await supabase.storage.from(BUCKET).upload(tPath, thumbBlob)
+          if (!thumbErr) thumbPath = tPath
+        }
+      } catch { /* thumbnail is a nice-to-have, not required */ }
+
+      const { error: insertErr } = await supabase.from('items').insert({
+        owner_id: item.owner_id,
+        project_id: item.project_id,
+        folder_id: item.folder_id,
+        title: item.title ? `${item.title} (edited)` : 'Edited image',
+        subject: item.subject,
+        location: item.location,
+        date_precise: item.date_precise,
+        date_estimated_year: item.date_estimated_year,
+        version_type: 'modified',
+        parent_item_id: item.id,
+        file_path: path,
+        file_type: 'image',
+        thumbnail_path: thumbPath,
+        original_filename: file.name,
+        tags: item.tags || [],
+        image_quality: await estimateImageQuality(file).catch(() => null),
+      })
+      if (insertErr) throw insertErr
+      onSaved?.()
+      onClose()
+    } catch (e) {
+      setNotice(e.message || 'Could not save the edited file.')
+    }
+    setWorking('')
+  }
 
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose() }
@@ -24,8 +107,48 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onClose }
       }}
     >
       <div style={{
-        position: 'absolute', top: 18, right: 22, display: 'flex', gap: 10,
+        position: 'absolute', top: 18, right: 22, display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '80vw',
       }}>
+        {item.file_type === 'image' && onEditImage && (
+          <button
+            className="btn btn-outline"
+            style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
+            onClick={(e) => { e.stopPropagation(); onEditImage(item) }}
+          >
+            Edit image
+          </button>
+        )}
+        <button
+          className="btn btn-outline"
+          style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
+          onClick={(e) => { e.stopPropagation(); handleDownload() }}
+          disabled={!url || working === 'download'}
+        >
+          {working === 'download' ? 'Downloading…' : 'Download'}
+        </button>
+        <button
+          className="btn btn-outline"
+          style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
+          onClick={(e) => { e.stopPropagation(); handleSend() }}
+          disabled={!url || working === 'send'}
+        >
+          {working === 'send' ? 'Preparing…' : 'Send'}
+        </button>
+        <button
+          className="btn btn-outline"
+          style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
+          onClick={(e) => { e.stopPropagation(); replaceInputRef.current?.click() }}
+          disabled={working === 'replace'}
+        >
+          {working === 'replace' ? 'Saving…' : 'Bring back edited photo'}
+        </button>
+        <input
+          ref={replaceInputRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={e => { const f = e.target.files?.[0]; if (f) handleReplaceWithEditedFile(f); e.target.value = '' }}
+        />
         <button
           className="btn btn-outline"
           style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
@@ -56,6 +179,10 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onClose }
       <p style={{ color: '#D8D2C2', marginTop: 14, fontSize: 13.5 }}>
         {item.title || 'Untitled item'}{item.subject ? ` — ${item.subject}` : ''}
       </p>
+      <p style={{ color: '#8C8A7E', marginTop: 2, fontSize: 11.5 }}>
+        Download, edit in your photo editor app, then use "Bring back edited photo" to save the result here as a new version.
+      </p>
+      {notice && <p style={{ color: '#D8D2C2', marginTop: 4, fontSize: 12.5 }}>{notice}</p>}
     </div>
   )
 }

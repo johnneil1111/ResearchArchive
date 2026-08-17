@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as mammoth from 'mammoth'
 import { supabase, BUCKET } from '../lib/supabase'
-import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail } from '../lib/fileTools'
+import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
 const NEAR_DUPLICATE_THRESHOLD = 6 // out of 64 bits — lower = stricter match
 
@@ -94,11 +94,13 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
       let datePrecise = null
       let dateEstimatedYear = null
       let location = null
+      let imageQuality = null
       if (fileType === 'image') {
         setStageLabel(`Reading photo details ${done + 1} / ${toUpload.length}…`)
         const exif = await extractExif(file)
         datePrecise = exif.datePrecise || null
         location = exif.location || null
+        imageQuality = await estimateImageQuality(file)
       }
 
       let ocrText = null
@@ -169,6 +171,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         location,
         ocr_text: ocrText,
         body_text: bodyText,
+        image_quality: imageQuality,
       })
       done += 1
     }
