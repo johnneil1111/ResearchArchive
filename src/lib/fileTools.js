@@ -135,10 +135,10 @@ export async function generateThumbnail(file, maxDim = 480, quality = 0.75) {
 
 /**
  * Rough, resolution-based estimate of image quality — low / medium / high
- * (print quality). This is deliberately simple (no attempt to detect
- * compression artefacts or blur) and is always editable by hand afterwards;
- * it's meant as a useful first pass across thousands of items, not a
- * precise measurement.
+ * (print quality). Calibrated against a 6"x5" print at roughly 200 DPI,
+ * a reasonable "looks properly sharp in a book" benchmark for a photo at
+ * that size — not a much larger professional print. Always editable by
+ * hand afterwards; this is a useful first pass, not a precise measurement.
  */
 export async function estimateImageQuality(file) {
   try {
@@ -147,11 +147,11 @@ export async function estimateImageQuality(file) {
     const longestEdge = Math.max(bitmap.width, bitmap.height)
     bitmap.close?.()
 
-    // ~8MP / 3000px+ longest edge is roughly print-quality for a standard
-    // photo print; ~2MP is comfortable on-screen but starts to show softness
-    // if printed or heavily cropped; below that is web/thumbnail-grade.
-    if (megapixels >= 8 || longestEdge >= 3000) return 'high'
-    if (megapixels >= 2 || longestEdge >= 1600) return 'medium'
+    // 6"x5" at ~200 DPI ≈ 1200x1000 (1.2MP) — comfortably sharp in print at
+    // that size. ~150 DPI (0.7MP) is the low end of acceptable; below that
+    // starts to look soft once printed, even at this modest size.
+    if (megapixels >= 1.2 || longestEdge >= 1500) return 'high'
+    if (megapixels >= 0.5 || longestEdge >= 1000) return 'medium'
     return 'low'
   } catch {
     return null // unreadable / unsupported format — leave for manual entry

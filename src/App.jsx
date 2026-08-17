@@ -456,7 +456,7 @@ export default function App() {
                         }
                         setEditingItem(it)
                       }}
-                      onImageClick={(it, url) => { setLightboxItem(it); setLightboxUrl(url) }}
+                      onImageClick={(it) => { setLightboxItem(it); setLightboxUrl(null) }}
                     />
                     <span style={{ position: 'absolute', top: 6, right: 6, fontSize: 10, background: '#23241F', color: '#F2EEE4', padding: '2px 6px', borderRadius: 3 }}>
                       {projectNames[item.project_id] || 'project'}
@@ -544,7 +544,7 @@ export default function App() {
                 onNewFolder={() => { setEditingFolder(null); setShowFolderModal(true) }}
                 items={displayedItems}
                 onItemClick={setEditingItem}
-                onImageClick={(it, url) => { setLightboxItem(it); setLightboxUrl(url) }}
+                onImageClick={(it) => { setLightboxItem(it); setLightboxUrl(null) }}
                 onMoveItem={moveItem}
                 onReorder={reorderItems}
                 allowReorder={filters.sortField === 'manual'}
@@ -652,7 +652,10 @@ export default function App() {
       )}
 
       {showThumbnailBackfill && (
-        <ThumbnailBackfillModal ownerId={ownerId} onClose={() => setShowThumbnailBackfill(false)} />
+        <ThumbnailBackfillModal
+          ownerId={ownerId}
+          onClose={() => { setShowThumbnailBackfill(false); loadItems(activeProjectId); loadCounts() }}
+        />
       )}
 
       {showUpload && (

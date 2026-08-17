@@ -209,4 +209,3 @@ export default function ThumbnailBackfillModal({ ownerId, onClose }) {
     </div>
   )
 }
-
