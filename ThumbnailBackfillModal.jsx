@@ -34,6 +34,7 @@ export default function ThumbnailBackfillModal({ ownerId, onClose }) {
   const [skipped, setSkipped] = useState(0)
   const [failed, setFailed] = useState([])
   const [finished, setFinished] = useState(false)
+  const [recheckQuality, setRecheckQuality] = useState(false)
 
   async function processOneItem(item) {
     let lastErr
@@ -111,7 +112,7 @@ export default function ThumbnailBackfillModal({ ownerId, onClose }) {
           .map(i => ({
             ...i,
             needsThumb: !i.thumbnail_path || i.thumbnail_path === i.file_path || !i.thumbnail_path.includes('/thumbs/'),
-            needsQuality: !i.image_quality,
+            needsQuality: recheckQuality ? true : !i.image_quality,
           }))
           .filter(i => i.needsThumb || i.needsQuality)
       )
@@ -160,7 +161,13 @@ export default function ThumbnailBackfillModal({ ownerId, onClose }) {
         </p>
 
         {!running && !finished && (
-          <button className="btn" onClick={run}>Start</button>
+          <>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, marginBottom: 12 }}>
+              <input type="checkbox" checked={recheckQuality} onChange={e => setRecheckQuality(e.target.checked)} />
+              Re-check quality on items that already have a rating (use this after a threshold change — otherwise already-rated items are skipped)
+            </label>
+            <button className="btn" onClick={run}>Start</button>
+          </>
         )}
 
         {(running || finished) && (
