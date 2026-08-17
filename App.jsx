@@ -652,7 +652,10 @@ export default function App() {
       )}
 
       {showThumbnailBackfill && (
-        <ThumbnailBackfillModal ownerId={ownerId} onClose={() => setShowThumbnailBackfill(false)} />
+        <ThumbnailBackfillModal
+          ownerId={ownerId}
+          onClose={() => { setShowThumbnailBackfill(false); loadItems(activeProjectId); loadCounts() }}
+        />
       )}
 
       {showUpload && (

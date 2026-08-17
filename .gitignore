@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+*.local
+
+# env files hold real Supabase/Azure keys — never commit these
+.env
+.env.*
+!.env.example
+
+.DS_Store
+*.log
+npm-debug.log*
