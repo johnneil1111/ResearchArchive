@@ -45,7 +45,7 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url)
 }
 
-export async function exportFigureList({ title, items, folderNameById, onProgress }) {
+export async function exportFigureList({ title, items, folderNameById, onProgress, download = true }) {
   const children = [
     new Paragraph({ text: title, heading: HeadingLevel.TITLE }),
     new Paragraph({
@@ -73,6 +73,7 @@ export async function exportFigureList({ title, items, folderNameById, onProgres
     if (imgPara) children.push(imgPara)
 
     const rows = [
+      ['File name', item.original_filename || ''],
       ['Subject', item.subject || ''],
       ['Location', item.location || ''],
       ['Date', dateStr],
@@ -101,7 +102,8 @@ export async function exportFigureList({ title, items, folderNameById, onProgres
 
   const doc = new Document({ sections: [{ children }] })
   const blob = await Packer.toBlob(doc)
-  downloadBlob(blob, `${title.replace(/[^\w\- ]+/g, '')}.docx`)
+  if (download) downloadBlob(blob, `${title.replace(/[^\w\- ]+/g, '')}.docx`)
+  return blob
 }
 
 /**

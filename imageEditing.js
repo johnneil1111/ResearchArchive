@@ -123,6 +123,53 @@ function clamp8(v) {
   return v < 0 ? 0 : v > 255 ? 255 : v
 }
 
+/** Rotates a canvas by 90, 180, or 270 degrees clockwise. */
+export function rotateCanvas(sourceCanvas, degrees) {
+  const rad = (degrees * Math.PI) / 180
+  const swap = degrees === 90 || degrees === 270
+  const canvas = document.createElement('canvas')
+  canvas.width = swap ? sourceCanvas.height : sourceCanvas.width
+  canvas.height = swap ? sourceCanvas.width : sourceCanvas.height
+  const ctx = canvas.getContext('2d')
+  ctx.translate(canvas.width / 2, canvas.height / 2)
+  ctx.rotate(rad)
+  ctx.drawImage(sourceCanvas, -sourceCanvas.width / 2, -sourceCanvas.height / 2)
+  return canvas
+}
+
+/**
+ * One-tap "auto enhance" — stretches each colour channel's histogram to use
+ * the full 0-255 range. This is the same basic idea as "auto levels" in a
+ * photo editor: it tends to fix flat, hazy, or slightly under/over-exposed
+ * scans without needing to fiddle with sliders. Always safe to undo via Reset.
+ */
+export function autoEnhance(sourceCanvas) {
+  const canvas = document.createElement('canvas')
+  canvas.width = sourceCanvas.width
+  canvas.height = sourceCanvas.height
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(sourceCanvas, 0, 0)
+
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const d = imageData.data
+  let minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] < minR) minR = d[i]; if (d[i] > maxR) maxR = d[i]
+    if (d[i + 1] < minG) minG = d[i + 1]; if (d[i + 1] > maxG) maxG = d[i + 1]
+    if (d[i + 2] < minB) minB = d[i + 2]; if (d[i + 2] > maxB) maxB = d[i + 2]
+  }
+  const rangeR = maxR - minR || 1
+  const rangeG = maxG - minG || 1
+  const rangeB = maxB - minB || 1
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = clamp8(((d[i] - minR) / rangeR) * 255)
+    d[i + 1] = clamp8(((d[i + 1] - minG) / rangeG) * 255)
+    d[i + 2] = clamp8(((d[i + 2] - minB) / rangeB) * 255)
+  }
+  ctx.putImageData(imageData, 0, 0)
+  return canvas
+}
+
 export function canvasToBlob(canvas, type = 'image/jpeg', quality = 0.92) {
   return new Promise(resolve => canvas.toBlob(resolve, type, quality))
 }
