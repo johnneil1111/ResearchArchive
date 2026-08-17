@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import * as mammoth from 'mammoth'
 import { supabase, BUCKET, getSignedUrl } from '../lib/supabase'
-import { regenerateTextDocx } from '../lib/docxExport'
+import { regenerateTextDocx, exportFigureList } from '../lib/docxExport'
 import { shareOrDownloadFile } from '../lib/shareFile'
 import SaveToOneDriveModal from './SaveToOneDriveModal'
+import ExpandableTextField from './ExpandableTextField'
 
 export default function ItemModal({
-  item, candidateItems, folders, projects, tagOptions, projectName,
+  item, candidateItems, folders, tagOptions, projectName,
   onSave, onDelete, onClose, onCompare, onShare, onItemsChanged,
 }) {
   const [title, setTitle] = useState(item.title || '')
@@ -16,12 +17,10 @@ export default function ItemModal({
   const [dateEstYear, setDateEstYear] = useState(item.date_estimated_year || '')
   const [versionType, setVersionType] = useState(item.version_type || 'original')
   const [parentId, setParentId] = useState(item.parent_item_id || '')
-  const [projectId, setProjectId] = useState(item.project_id || '')
-  const [targetFolders, setTargetFolders] = useState(folders)
-  const [loadingTargetFolders, setLoadingTargetFolders] = useState(false)
   const [folderId, setFolderId] = useState(item.folder_id || '')
   const [notes, setNotes] = useState(item.notes || '')
   const [ocrText, setOcrText] = useState(item.ocr_text || '')
+  const [imageQuality, setImageQuality] = useState(item.image_quality || '')
   const [bodyText, setBodyText] = useState(item.body_text || '')
   const [linkedImageIds, setLinkedImageIds] = useState(item.linked_image_ids || [])
   const [imageToAdd, setImageToAdd] = useState('')
@@ -35,37 +34,18 @@ export default function ItemModal({
   const [sending, setSending] = useState(false)
   const [sendNotice, setSendNotice] = useState('')
   const [showSaveToOneDrive, setShowSaveToOneDrive] = useState(false)
+  const [exportingDoc, setExportingDoc] = useState('') // '' | 'download' | 'send'
+  const [exportNotice, setExportNotice] = useState('')
+  const [oneDriveExportBlob, setOneDriveExportBlob] = useState(null) // { blob, filename } for a generated doc, or null to use SaveToOneDriveModal's normal item-file path
 
   useEffect(() => {
     if (item.file_path) getSignedUrl(item.file_path).then(setPreviewUrl)
   }, [item.file_path])
 
-  // Folders belong to a single project, so the folder list on screen has to
-  // track whichever project is currently selected — not just the one this
-  // item started in. Moving back to the original project restores the
-  // already-loaded `folders` prop instead of re-fetching it.
-  async function handleProjectChange(newProjectId) {
-    setProjectId(newProjectId)
-    if (newProjectId === item.project_id) {
-      setTargetFolders(folders)
-      setFolderId(item.folder_id || '')
-      return
-    }
-    setFolderId('')
-    setLoadingTargetFolders(true)
-    const { data } = await supabase
-      .from('folders').select('*').eq('project_id', newProjectId)
-      .order('sort_order').order('created_at')
-    setTargetFolders(data || [])
-    setLoadingTargetFolders(false)
-  }
-
-  const selectedProjectName = (projects || []).find(p => p.id === projectId)?.name || projectName
-
   function copyCitation() {
-    const folderName = targetFolders.find(f => f.id === folderId)?.name
+    const folderName = folders.find(f => f.id === folderId)?.name
     const dateStr = datePrecise || (dateEstYear ? `c. ${dateEstYear}` : undefined)
-    const parts = ['Research Archive', selectedProjectName, folderName, title || 'Untitled'].filter(Boolean)
+    const parts = ['Research Archive', projectName, folderName, title || 'Untitled'].filter(Boolean)
     const citation = `${parts.join(' / ')}${dateStr ? `, ${dateStr}` : ''}`
     navigator.clipboard.writeText(citation)
     setCitationCopied(true)
@@ -75,9 +55,67 @@ export default function ItemModal({
   // Items linked to this one as their source (children), plus the parent itself.
   const parent = candidateItems.find(i => i.id === item.parent_item_id)
   const children = candidateItems.filter(i => i.parent_item_id === item.id)
-  const currentFolderName = targetFolders.find(f => f.id === folderId)?.name
+  const currentFolderName = folders.find(f => f.id === folderId)?.name
 
   const isDocument = item.file_type === 'document'
+
+  // Builds a one-page Word "item sheet": the image, file name, folder, tags,
+  // date(s), and notes — a nicely formatted record of a single item that can
+  // be saved, sent as an attachment, printed (open it in Word), or pushed to
+  // OneDrive, same as the bulk figure-list export but for just this item.
+  function buildItemSheetDetails() {
+    const folderNameById = { [folderId]: currentFolderName }
+    const itemForExport = {
+      ...item,
+      title, subject, location, tags: tags.split(',').map(t => t.trim()).filter(Boolean),
+      notes, date_precise: datePrecise, date_estimated_year: dateEstYear ? parseInt(dateEstYear, 10) : null,
+      folder_id: folderId,
+    }
+    return { itemForExport, folderNameById, title: title || item.title || 'Item' }
+  }
+
+  async function handleExportItemSheet() {
+    setExportingDoc('download')
+    setExportNotice('')
+    try {
+      const { itemForExport, folderNameById, title: docTitle } = buildItemSheetDetails()
+      await exportFigureList({ title: docTitle, items: [itemForExport], folderNameById, download: true })
+    } catch (e) {
+      setExportNotice(e.message || 'Could not generate the document.')
+    }
+    setExportingDoc('')
+  }
+
+  async function handleSendItemSheet() {
+    setExportingDoc('send')
+    setExportNotice('')
+    try {
+      const { itemForExport, folderNameById, title: docTitle } = buildItemSheetDetails()
+      const blob = await exportFigureList({ title: docTitle, items: [itemForExport], folderNameById, download: false })
+      const result = await shareOrDownloadFile(blob, `${docTitle.replace(/[^\w\- ]+/g, '')}.docx`, docTitle)
+      if (result === 'downloaded') {
+        setExportNotice('Your browser can\u2019t attach files directly, so it was downloaded instead — attach it from there.')
+        setTimeout(() => setExportNotice(''), 6000)
+      }
+    } catch (e) {
+      setExportNotice(e.message || 'Could not prepare the document to send.')
+    }
+    setExportingDoc('')
+  }
+
+  async function handleSaveItemSheetToOneDrive() {
+    setExportingDoc('onedrive')
+    setExportNotice('')
+    try {
+      const { itemForExport, folderNameById, title: docTitle } = buildItemSheetDetails()
+      const blob = await exportFigureList({ title: docTitle, items: [itemForExport], folderNameById, download: false })
+      setOneDriveExportBlob({ blob, filename: `${docTitle.replace(/[^\w\- ]+/g, '')}.docx` })
+      setShowSaveToOneDrive(true)
+    } catch (e) {
+      setExportNotice(e.message || 'Could not generate the document.')
+    }
+    setExportingDoc('')
+  }
   const availableImages = candidateItems.filter(i => i.file_type === 'image' && i.id !== item.id)
   const linkedImages = linkedImageIds
     .map(id => candidateItems.find(i => i.id === id))
@@ -212,10 +250,10 @@ export default function ItemModal({
       date_estimated_year: dateEstYear ? parseInt(dateEstYear, 10) : null,
       version_type: versionType,
       parent_item_id: parentId || null,
-      project_id: projectId || item.project_id,
       folder_id: folderId || null,
       notes,
       ocr_text: ocrText.trim() || null,
+      image_quality: imageQuality || null,
       body_text: isDocument ? bodyText : undefined,
       linked_image_ids: isDocument ? linkedImageIds : undefined,
       tags: tags.split(',').map(t => t.trim()).filter(Boolean),
@@ -319,26 +357,11 @@ export default function ItemModal({
           </div>
         </div>
 
-        {projects && projects.length > 0 && (
-          <div className="field">
-            <label>Project</label>
-            <select value={projectId} onChange={e => handleProjectChange(e.target.value)}>
-              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            {projectId !== item.project_id && (
-              <p style={{ fontSize: 11, color: 'var(--slate)', marginTop: 4 }}>
-                Moving to {selectedProjectName} on save — its folder list is shown below. Any version links to items
-                left behind in {projectName} will still work, but won't show up in this project's item picker.
-              </p>
-            )}
-          </div>
-        )}
-
         <div className="field">
-          <label>Folder{loadingTargetFolders ? ' (loading…)' : ''}</label>
-          <select value={folderId} onChange={e => setFolderId(e.target.value)} disabled={loadingTargetFolders}>
+          <label>Folder</label>
+          <select value={folderId} onChange={e => setFolderId(e.target.value)}>
             <option value="">— Unfiled —</option>
-            {targetFolders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
 
@@ -378,16 +401,46 @@ export default function ItemModal({
           </datalist>
         </div>
 
-        <div className="field">
-          <label>Notes — what changed or was lost in this version, sourcing, etc.</label>
-          <textarea value={notes} onChange={e => setNotes(e.target.value)} />
-        </div>
+        <ExpandableTextField
+          label="Notes — what changed or was lost in this version, sourcing, etc."
+          value={notes}
+          onChange={setNotes}
+        />
 
         {item.file_type === 'image' && (
           <div className="field">
-            <label>OCR text (extracted from the image — edit to correct any misreads, or add manually)</label>
-            <textarea value={ocrText} onChange={e => setOcrText(e.target.value)} style={{ minHeight: 90 }} />
+            <label>Image quality — approximate, based on resolution; adjust if it looks wrong</label>
+            <select value={imageQuality} onChange={e => setImageQuality(e.target.value)}>
+              <option value="">Not rated</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High (print quality)</option>
+            </select>
           </div>
+        )}
+
+        {item.file_type === 'image' && (
+          <>
+            <ExpandableTextField
+              label="OCR text (extracted from the image — edit to correct any misreads, or add manually)"
+              value={ocrText}
+              onChange={setOcrText}
+              minHeight={90}
+            />
+            <div className="field">
+              <label>Or import text from another OCR app (.txt file) — replaces the text above</label>
+              <input
+                type="file"
+                accept=".txt,text/plain"
+                onChange={async e => {
+                  const f = e.target.files?.[0]
+                  if (!f) return
+                  setOcrText(await f.text())
+                  e.target.value = ''
+                }}
+              />
+            </div>
+          </>
         )}
 
         {isDocument && (
@@ -458,14 +511,30 @@ export default function ItemModal({
           </>
         )}
 
-        <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
           <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }} onClick={copyCitation}>
             {citationCopied ? 'Copied!' : 'Copy citation'}
           </button>
           <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => onShare(item)}>
             Share this item
           </button>
+          <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }}
+            onClick={handleExportItemSheet} disabled={exportingDoc !== ''}>
+            {exportingDoc === 'download' ? 'Generating…' : 'Export as Word document'}
+          </button>
+          <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }}
+            onClick={handleSendItemSheet} disabled={exportingDoc !== ''}>
+            {exportingDoc === 'send' ? 'Preparing…' : 'Send Word document'}
+          </button>
+          <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }}
+            onClick={handleSaveItemSheetToOneDrive} disabled={exportingDoc !== ''}>
+            {exportingDoc === 'onedrive' ? 'Generating…' : 'Save Word document to OneDrive'}
+          </button>
         </div>
+        {exportNotice && <p style={{ fontSize: 12, color: 'var(--slate)', marginTop: -2, marginBottom: 8 }}>{exportNotice}</p>}
+        <p style={{ fontSize: 11, color: 'var(--slate)', marginTop: -6, marginBottom: 12 }}>
+          The Word document includes the image, file name, folder, tags, date(s), and notes — open it in Word to print.
+        </p>
 
         <div className="modal-actions">
           <button className="btn-outline btn" style={{ color: '#A8432E', borderColor: '#A8432E' }}
@@ -481,10 +550,12 @@ export default function ItemModal({
 
       {showSaveToOneDrive && (
         <SaveToOneDriveModal
-          item={item}
+          item={oneDriveExportBlob ? null : item}
+          blob={oneDriveExportBlob?.blob}
+          filename={oneDriveExportBlob?.filename}
           projectName={projectName}
           folderName={currentFolderName}
-          onClose={() => setShowSaveToOneDrive(false)}
+          onClose={() => { setShowSaveToOneDrive(false); setOneDriveExportBlob(null) }}
         />
       )}
     </div>

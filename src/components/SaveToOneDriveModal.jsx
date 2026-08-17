@@ -8,7 +8,7 @@ import { getOrCreateFolderPath, uploadFile } from '../lib/graphExport'
  * file into the same "Research Archive / <project> / <folder>" structure
  * the full export uses, so files end up in a consistent place either way.
  */
-export default function SaveToOneDriveModal({ item, projectName, folderName, onClose }) {
+export default function SaveToOneDriveModal({ item, projectName, folderName, blob, filename, onClose }) {
   const [account, setAccount] = useState(getActiveAccount())
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -38,14 +38,21 @@ export default function SaveToOneDriveModal({ item, projectName, folderName, onC
       const folderId = await getOrCreateFolderPath(
         token, ['Research Archive', projectName || 'Unfiled project', folderName || 'Unfiled'], new Map()
       )
-      const { data: blob, error: dlErr } = await supabase.storage.from(BUCKET).download(item.file_path)
-      if (dlErr || !blob) throw new Error(dlErr?.message || 'Could not download the file.')
-      const filename = item.original_filename || `${item.title || 'item'}.docx`
-      await uploadFile(token, folderId, filename, blob, blob.type)
-      await supabase.from('items').update({
-        onedrive_synced_at: new Date().toISOString(),
-        onedrive_synced_hash: item.file_hash || null,
-      }).eq('id', item.id)
+      let fileBlob = blob
+      let name = filename
+      if (!fileBlob) {
+        const { data, error: dlErr } = await supabase.storage.from(BUCKET).download(item.file_path)
+        if (dlErr || !data) throw new Error(dlErr?.message || 'Could not download the file.')
+        fileBlob = data
+        name = item.original_filename || `${item.title || 'item'}.docx`
+      }
+      await uploadFile(token, folderId, name, fileBlob, fileBlob.type)
+      if (item) {
+        await supabase.from('items').update({
+          onedrive_synced_at: new Date().toISOString(),
+          onedrive_synced_hash: item.file_hash || null,
+        }).eq('id', item.id)
+      }
       setDone(true)
     } catch (e) {
       setError(e.message || 'Could not save to OneDrive.')

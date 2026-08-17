@@ -1,29 +1,9 @@
 import { useEffect, useState } from 'react'
 import * as mammoth from 'mammoth'
 import { supabase, BUCKET } from '../lib/supabase'
-import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail } from '../lib/fileTools'
+import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
 const NEAR_DUPLICATE_THRESHOLD = 6 // out of 64 bits — lower = stricter match
-
-// PostgREST caps any unbounded select() at 1000 rows, so duplicate-checking
-// against a whole archive over that size needs to be paged through — same
-// pattern used elsewhere in the app (StatsModal, SubjectIndexModal, etc.).
-// Takes a factory rather than a built query, since a query builder can't be
-// safely re-executed with a different range once it's already been awaited.
-async function fetchAllRows(buildQuery) {
-  let all = []
-  let from = 0
-  const pageSize = 1000
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    const { data, error } = await buildQuery().range(from, from + pageSize - 1)
-    if (error || !data) break
-    all = all.concat(data)
-    if (data.length < pageSize) break
-    from += pageSize
-  }
-  return all
-}
 
 function guessFileType(file) {
   if (file.type.startsWith('image/')) return 'image'
@@ -66,9 +46,10 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     // be a wide scan across the whole archive, so skip it otherwise.
     let existingPhashes = []
     if (withHashes.some(w => w.phash)) {
-      existingPhashes = await fetchAllRows(() => supabase
+      const { data } = await supabase
         .from('items').select('title, phash')
-        .eq('owner_id', ownerId).not('phash', 'is', null))
+        .eq('owner_id', ownerId).not('phash', 'is', null)
+      existingPhashes = data || []
     }
 
     setEntries(withHashes.map(({ file, hash, phash }) => {
@@ -113,11 +94,13 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
       let datePrecise = null
       let dateEstimatedYear = null
       let location = null
+      let imageQuality = null
       if (fileType === 'image') {
         setStageLabel(`Reading photo details ${done + 1} / ${toUpload.length}…`)
         const exif = await extractExif(file)
         datePrecise = exif.datePrecise || null
         location = exif.location || null
+        imageQuality = await estimateImageQuality(file)
       }
 
       let ocrText = null
@@ -188,6 +171,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         location,
         ocr_text: ocrText,
         body_text: bodyText,
+        image_quality: imageQuality,
       })
       done += 1
     }

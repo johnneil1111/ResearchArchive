@@ -30,10 +30,50 @@ async function getWorker() {
   return sharedWorker
 }
 
+/**
+ * Simple preprocessing before OCR — grayscale plus a contrast stretch —
+ * which noticeably helps Tesseract on photographed press cuttings and
+ * scans with uneven lighting or a slight colour cast. Not a substitute for
+ * a dedicated OCR app on a difficult scan, but a real accuracy improvement
+ * for the common case at no extra cost.
+ */
+async function preprocessForOcr(file) {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(bitmap, 0, 0)
+    bitmap.close?.()
+
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const d = imageData.data
+    let min = 255, max = 0
+    for (let i = 0; i < d.length; i += 4) {
+      const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
+      d[i] = d[i + 1] = d[i + 2] = gray
+      if (gray < min) min = gray
+      if (gray > max) max = gray
+    }
+    const range = max - min || 1
+    for (let i = 0; i < d.length; i += 4) {
+      const stretched = ((d[i] - min) / range) * 255
+      d[i] = d[i + 1] = d[i + 2] = stretched
+    }
+    ctx.putImageData(imageData, 0, 0)
+
+    return new Promise(resolve => canvas.toBlob(blob => resolve(blob || file), 'image/png'))
+  } catch {
+    return file // fall back to the original if preprocessing fails for any reason
+  }
+}
+
 /** Run OCR on an image file and return the extracted text. */
 export async function ocrImage(file) {
   const worker = await getWorker()
-  const { data } = await worker.recognize(file)
+  const preprocessed = await preprocessForOcr(file)
+  const { data } = await worker.recognize(preprocessed)
   return data.text?.trim() || ''
 }
 
@@ -91,6 +131,31 @@ export async function generateThumbnail(file, maxDim = 480, quality = 0.75) {
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
   bitmap.close?.()
   return blob // null if the browser couldn't encode it — caller should fall back to the original
+}
+
+/**
+ * Rough, resolution-based estimate of image quality — low / medium / high
+ * (print quality). This is deliberately simple (no attempt to detect
+ * compression artefacts or blur) and is always editable by hand afterwards;
+ * it's meant as a useful first pass across thousands of items, not a
+ * precise measurement.
+ */
+export async function estimateImageQuality(file) {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const megapixels = (bitmap.width * bitmap.height) / 1_000_000
+    const longestEdge = Math.max(bitmap.width, bitmap.height)
+    bitmap.close?.()
+
+    // ~8MP / 3000px+ longest edge is roughly print-quality for a standard
+    // photo print; ~2MP is comfortable on-screen but starts to show softness
+    // if printed or heavily cropped; below that is web/thumbnail-grade.
+    if (megapixels >= 8 || longestEdge >= 3000) return 'high'
+    if (megapixels >= 2 || longestEdge >= 1600) return 'medium'
+    return 'low'
+  } catch {
+    return null // unreadable / unsupported format — leave for manual entry
+  }
 }
 
 /** Number of differing bits between two same-length hash strings. */

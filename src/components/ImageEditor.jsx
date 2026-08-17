@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import Cropper from 'react-easy-crop'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Cropper } from 'react-cropper'
+import 'cropperjs/dist/cropper.css'
 import { supabase, BUCKET, getSignedUrl } from '../lib/supabase'
-import { getCroppedCanvas, getFullCanvas, applyColourAdjustments, applySharpen, canvasToBlob } from '../lib/imageEditing'
+import { getFullCanvas, applyColourAdjustments, applySharpen, rotateCanvas, autoEnhance, canvasToBlob } from '../lib/imageEditing'
 import { shareOrDownloadFile, downloadFile } from '../lib/shareFile'
-import { generateThumbnail } from '../lib/fileTools'
+import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
 const DEFAULT_ADJUST = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, clarify: 0 }
 
@@ -11,12 +12,12 @@ export default function ImageEditor({ item, onClose, onSaved }) {
   const [sourceUrl, setSourceUrl] = useState(null)
   const [loadError, setLoadError] = useState('')
 
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null)
-  const [cropActive, setCropActive] = useState(false)
+  const [cropEnabled, setCropEnabled] = useState(false)
+  const cropperRef = useRef(null)
 
   const [adjust, setAdjust] = useState(DEFAULT_ADJUST)
+  const [rotation, setRotation] = useState(0) // 0 / 90 / 180 / 270, clockwise
+  const [autoEnhanceOn, setAutoEnhanceOn] = useState(false)
 
   const [working, setWorking] = useState(false)
   const [workingLabel, setWorkingLabel] = useState('')
@@ -48,10 +49,10 @@ export default function ImageEditor({ item, onClose, onSaved }) {
     [adjust]
   )
 
-  const hasCrop = !!croppedAreaPixels && cropActive
+  const hasCrop = cropEnabled
   const hasAdjustments = adjust.brightness !== 100 || adjust.contrast !== 100
     || adjust.saturation !== 100 || adjust.warmth !== 0 || adjust.clarify !== 0
-  const hasChanges = hasCrop || hasAdjustments
+  const hasChanges = hasCrop || hasAdjustments || rotation !== 0 || autoEnhanceOn
 
   function setAdjustField(key, value) {
     setAdjust(prev => ({ ...prev, [key]: value }))
@@ -59,17 +60,28 @@ export default function ImageEditor({ item, onClose, onSaved }) {
 
   function resetAll() {
     setAdjust(DEFAULT_ADJUST)
-    setCropActive(false)
-    setZoom(1)
-    setCrop({ x: 0, y: 0 })
+    setCropEnabled(false)
+    setRotation(0)
+    setAutoEnhanceOn(false)
   }
 
-  // Renders the final image: crop (if used) → brightness/contrast/saturation/warmth → sharpen.
+  // Renders the final image: crop (if used) → rotate → auto-enhance →
+  // brightness/contrast/saturation/warmth → sharpen.
   async function renderFinal() {
-    let canvas = hasCrop
-      ? await getCroppedCanvas(sourceUrl, croppedAreaPixels)
-      : await getFullCanvas(sourceUrl)
+    let canvas
+    if (cropEnabled && cropperRef.current?.cropper) {
+      canvas = cropperRef.current.cropper.getCroppedCanvas({ imageSmoothingQuality: 'high' })
+      if (!canvas) canvas = await getFullCanvas(sourceUrl) // crop box wasn't ready — fall back rather than fail
+    } else {
+      canvas = await getFullCanvas(sourceUrl)
+    }
 
+    if (rotation !== 0) {
+      canvas = rotateCanvas(canvas, rotation)
+    }
+    if (autoEnhanceOn) {
+      canvas = autoEnhance(canvas)
+    }
     if (adjust.brightness !== 100 || adjust.contrast !== 100 || adjust.saturation !== 100 || adjust.warmth !== 0) {
       canvas = applyColourAdjustments(canvas, adjust)
     }
@@ -160,6 +172,7 @@ export default function ImageEditor({ item, onClose, onSaved }) {
         thumbnail_path: thumbPath,
         original_filename: filename,
         tags: item.tags || [],
+        image_quality: await estimateImageQuality(file).catch(() => null),
       }).select().single()
       if (insertErr) throw insertErr
 
@@ -180,40 +193,73 @@ export default function ImageEditor({ item, onClose, onSaved }) {
 
         {sourceUrl && (
           <>
-            {cropActive ? (
-              <div style={{ position: 'relative', width: '100%', height: 320, background: '#1a1a17', borderRadius: 6, overflow: 'hidden' }}>
+            {cropEnabled ? (
+              <div style={{ position: 'relative', width: '100%', background: '#1a1a17', borderRadius: 6, overflow: 'hidden' }}>
                 <Cropper
-                  image={sourceUrl}
-                  crop={crop}
-                  zoom={zoom}
-                  aspect={undefined}
-                  onCropChange={setCrop}
-                  onZoomChange={setZoom}
-                  onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
-                  style={{ mediaStyle: { filter: previewFilterCss } }}
+                  src={sourceUrl}
+                  style={{ height: 320, width: '100%', filter: previewFilterCss }}
+                  guides={true}
+                  viewMode={1}
+                  dragMode="move"
+                  autoCropArea={0.9}
+                  cropBoxMovable={true}
+                  cropBoxResizable={true}
+                  checkOrientation={false}
+                  ref={cropperRef}
                 />
               </div>
             ) : (
               <img
                 src={sourceUrl}
                 alt=""
-                style={{ width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 6, background: '#1a1a17', filter: previewFilterCss }}
+                style={{
+                  width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 6, background: '#1a1a17',
+                  filter: previewFilterCss, transform: rotation ? `rotate(${rotation}deg)` : undefined,
+                }}
               />
             )}
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, marginBottom: 4 }}>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, marginBottom: 4, flexWrap: 'wrap' }}>
               <button type="button" className="btn-outline btn"
-                style={{ fontSize: 12, padding: '6px 10px', ...(cropActive ? { background: 'var(--rust)', color: 'white', borderColor: 'var(--rust)' } : {}) }}
-                onClick={() => setCropActive(v => !v)}>
-                {cropActive ? 'Cropping — tap to finish' : 'Crop'}
+                style={{ fontSize: 12, padding: '6px 10px', ...(cropEnabled ? { background: 'var(--rust)', color: 'white', borderColor: 'var(--rust)' } : {}) }}
+                onClick={() => setCropEnabled(v => !v)}>
+                {cropEnabled ? 'Crop on — tap to turn off' : 'Crop'}
               </button>
-              {cropActive && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--slate)' }}>
-                  Zoom
-                  <input type="range" min="1" max="3" step="0.05" value={zoom} onChange={e => setZoom(parseFloat(e.target.value))} style={{ width: 90 }} />
-                </div>
+              {cropEnabled && (
+                <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }}
+                  onClick={() => cropperRef.current?.cropper?.reset()}>
+                  Reset crop box
+                </button>
               )}
+              <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }}
+                onClick={() => setRotation(r => (r + 270) % 360)}>
+                Rotate left
+              </button>
+              <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }}
+                onClick={() => setRotation(r => (r + 90) % 360)}>
+                Rotate right
+              </button>
+              <button type="button" className="btn-outline btn"
+                style={{ fontSize: 12, padding: '6px 10px', ...(autoEnhanceOn ? { background: 'var(--rust)', color: 'white', borderColor: 'var(--rust)' } : {}) }}
+                onClick={() => setAutoEnhanceOn(v => !v)}>
+                {autoEnhanceOn ? 'Auto enhance ✓' : 'Auto enhance'}
+              </button>
             </div>
+            {cropEnabled && (
+              <p style={{ fontSize: 11, color: 'var(--slate)', marginTop: -2, marginBottom: 6 }}>
+                Drag the box's edges or corners to resize it in any direction, or drag inside it to move it. Drag outside the box to pan the photo.
+              </p>
+            )}
+            {rotation !== 0 && cropEnabled && (
+              <p style={{ fontSize: 11, color: 'var(--slate)', marginTop: -2, marginBottom: 6 }}>
+                Rotation isn't shown in the crop preview above, but will be applied to the final image.
+              </p>
+            )}
+            {autoEnhanceOn && (
+              <p style={{ fontSize: 11, color: 'var(--slate)', marginTop: -2, marginBottom: 6 }}>
+                Auto enhance isn't shown live above — applied when you download, send, or save.
+              </p>
+            )}
 
             <div className="field" style={{ marginTop: 10 }}>
               <label>Brightness</label>

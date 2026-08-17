@@ -4,7 +4,7 @@
 create extension if not exists "pgcrypto";
 
 -- ---------------------------------------------------------------------------
--- PROJECTS  (up to 20)
+-- PROJECTS  (up to 50)
 -- ---------------------------------------------------------------------------
 create table if not exists projects (
   id           uuid primary key default gen_random_uuid(),
@@ -74,6 +74,10 @@ create table if not exists items (
 
   body_text            text,        -- editable text content, for Word-document items
   linked_image_ids     uuid[] not null default '{}', -- images associated with a text item, in order
+
+  image_quality        text check (image_quality in ('low', 'medium', 'high')),
+  -- Approximate resolution-based estimate (low / medium / high = print quality),
+  -- set automatically on upload and editable by hand.
 
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()

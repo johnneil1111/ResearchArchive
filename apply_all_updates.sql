@@ -161,3 +161,7 @@ update items set search_vector =
   setweight(to_tsvector('english', coalesce(notes, '')), 'C') ||
   setweight(to_tsvector('english', coalesce(ocr_text, '')), 'C') ||
   setweight(to_tsvector('english', coalesce(body_text, '')), 'C');
+
+-- ---- from migration_v8_image_quality.sql ----
+alter table items add column if not exists image_quality text
+  check (image_quality in ('low', 'medium', 'high'));

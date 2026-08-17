@@ -311,6 +311,21 @@ button {
 .version-badge.cropped { background: var(--cropped); }
 .version-badge.modified { background: var(--modified); }
 
+.quality-badge {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 3px;
+  border: 1px solid #D8D2C2;
+  color: #52544B;
+  background: transparent;
+}
+.quality-badge.quality-high { border-color: #4A7A5E; color: #4A7A5E; }
+.quality-badge.quality-medium { border-color: #B08D3E; color: #B08D3E; }
+.quality-badge.quality-low { border-color: #A8432E; color: #A8432E; }
+
 .link-indicator {
   color: var(--rust);
   font-size: 11px;
