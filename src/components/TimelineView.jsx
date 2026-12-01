@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getSignedUrl } from '../lib/supabase'
+import { getThumbUrl } from '../lib/db'
 
 function yearOf(item) {
   if (item.date_precise) return parseInt(item.date_precise.slice(0, 4), 10)
@@ -11,7 +11,7 @@ function TimelineThumb({ item }) {
   const [url, setUrl] = useState(null)
   useEffect(() => {
     const path = item.thumbnail_path || (item.file_type === 'image' ? item.file_path : null)
-    if (path) getSignedUrl(path).then(setUrl)
+    if (path) getThumbUrl(path).then(setUrl)
   }, [item.thumbnail_path, item.file_path, item.file_type])
 
   return url

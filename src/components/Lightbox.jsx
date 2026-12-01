@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, BUCKET, getSignedUrl } from '../lib/supabase'
+import { db, BUCKET, getSignedUrl } from '../lib/db'
 import { shareOrDownloadFile, downloadFile } from '../lib/shareFile'
 import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
@@ -51,7 +51,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
     try {
       const uid = crypto.randomUUID()
       const path = `${item.owner_id}/${item.project_id}/${uid}-${file.name}`
-      const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
+      const { error: uploadErr } = await db.storage.from(BUCKET).upload(path, file)
       if (uploadErr) throw uploadErr
 
       let thumbPath = path
@@ -59,12 +59,12 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         const thumbBlob = await generateThumbnail(file)
         if (thumbBlob) {
           const tPath = `${item.owner_id}/${item.project_id}/thumbs/${uid}-thumb.jpg`
-          const { error: thumbErr } = await supabase.storage.from(BUCKET).upload(tPath, thumbBlob)
+          const { error: thumbErr } = await db.storage.from(BUCKET).upload(tPath, thumbBlob)
           if (!thumbErr) thumbPath = tPath
         }
       } catch { /* thumbnail is a nice-to-have, not required */ }
 
-      const { error: insertErr } = await supabase.from('items').insert({
+      const { error: insertErr } = await db.from('items').insert({
         owner_id: item.owner_id,
         project_id: item.project_id,
         folder_id: item.folder_id,

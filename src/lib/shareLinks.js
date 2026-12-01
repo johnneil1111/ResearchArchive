@@ -1,60 +1,33 @@
-import { supabase, BUCKET } from './supabase'
+import { createViewLink } from './onedrive'
 
-const EXPIRY_OPTIONS = {
-  '7d': 7 * 24 * 60 * 60,
-  '30d': 30 * 24 * 60 * 60,
-  '90d': 90 * 24 * 60 * 60,
-}
+// Sharing without a server: each item's file gets a OneDrive view-only
+// link (anyone with the link can open that one file, nothing else), and
+// the items' details are put together as plain text to paste into an
+// email or message. Links can be removed any time from OneDrive's
+// "Manage access" on the file.
 
-/**
- * Creates a share link for the given items. Signed URLs for each item's
- * file are generated once, right now, using the owner's own access — that
- * pre-generated URL is what makes the link work for someone with no
- * account: they never touch Supabase auth at all, they just use the
- * bearer URL that was baked in at share-creation time, until it expires.
- */
-export async function createShareLink({ ownerId, title, items, expiryKey = '30d', onProgress }) {
-  const expirySeconds = EXPIRY_OPTIONS[expiryKey] || EXPIRY_OPTIONS['30d']
-  const payloadItems = []
+const EXPIRY_DAYS = { '7d': 7, '30d': 30, '90d': 90, never: null }
+
+export async function createShareText({ title, items, expiryKey = '30d', onProgress }) {
+  const days = EXPIRY_DAYS[expiryKey]
+  const expiresAt = days ? new Date(Date.now() + days * 86400000).toISOString() : null
+  const lines = [title, '']
+  let expiryHonoured = true
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i]
     onProgress?.(i + 1, items.length)
-    let fileUrl = null
+    const date = item.date_precise || (item.date_estimated_year ? `c. ${item.date_estimated_year}` : '')
+    lines.push(`${items.length > 1 ? `${i + 1}. ` : ''}${item.title || 'Untitled'}`)
+    const details = [item.subject, item.location, date].filter(Boolean).join(' — ')
+    if (details) lines.push(details)
+    if (item.notes) lines.push(item.notes)
     if (item.file_path) {
-      const { data } = await supabase.storage.from(BUCKET).createSignedUrl(item.file_path, expirySeconds)
-      fileUrl = data?.signedUrl || null
+      const link = await createViewLink(item.file_path, expiresAt)
+      if (expiresAt && !link.expires) expiryHonoured = false
+      lines.push(link.url)
     }
-    payloadItems.push({
-      title: item.title || 'Untitled',
-      subject: item.subject || '',
-      location: item.location || '',
-      date: item.date_precise || (item.date_estimated_year ? `c. ${item.date_estimated_year}` : ''),
-      versionType: item.version_type,
-      notes: item.notes || '',
-      fileType: item.file_type,
-      fileUrl,
-    })
+    lines.push('')
   }
-
-  const token = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8)
-  const expiresAt = new Date(Date.now() + expirySeconds * 1000).toISOString()
-
-  const { error } = await supabase.from('share_links').insert({
-    owner_id: ownerId,
-    token,
-    title,
-    payload: { items: payloadItems },
-    expires_at: expiresAt,
-  })
-  if (error) throw error
-
-  return `${window.location.origin}/?share=${token}`
-}
-
-/** Fetches a share by token — used by anonymous visitors, no login required. */
-export async function fetchSharedContent(token) {
-  const { data, error } = await supabase.rpc('get_share_link', { p_token: token })
-  if (error) throw error
-  return data // null if not found or expired
+  return { text: lines.join('\n').trim(), expiryHonoured: !expiresAt || expiryHonoured }
 }

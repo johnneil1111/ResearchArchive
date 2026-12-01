@@ -1,0 +1,124 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getThumbUrl } from '../lib/db'
+import { lifeSpanShort, portraitFile } from '../lib/biographies'
+
+function initials(name) {
+  return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
+}
+
+function BiographyCard({ bio, onClick }) {
+  const [url, setUrl] = useState(null)
+  const [inView, setInView] = useState(false)
+  const ref = useRef(null)
+  const portrait = portraitFile(bio)
+
+  useEffect(() => {
+    if (!ref.current) return
+    const observer = new IntersectionObserver(
+      (entries) => { if (entries[0].isIntersecting) { setInView(true); observer.disconnect() } },
+      { rootMargin: '400px' }
+    )
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    if (inView && portrait?.file_path) getThumbUrl(portrait.file_path).then(u => { if (active) setUrl(u) })
+    return () => { active = false }
+  }, [inView, portrait?.file_path])
+
+  const fileCount = (bio.biography_files || []).length
+  const linkCount = bio.biography_items?.[0]?.count || 0
+  const span = lifeSpanShort(bio)
+
+  return (
+    <div ref={ref} className="item-card bio-card" onClick={() => onClick(bio)}>
+      {url ? (
+        <img className="item-thumb bio-thumb" src={url} alt={bio.name} loading="lazy" />
+      ) : (
+        <div className="bio-initials">{initials(bio.name)}</div>
+      )}
+      <div className="item-body">
+        <p className="item-title">{bio.name}</p>
+        {bio.also_known_as && <p style={{ fontSize: 13, color: 'var(--slate)', margin: '0 0 5px' }}>aka {bio.also_known_as}</p>}
+        <div className="item-meta-row">
+          {span && <span className="mono">{span}</span>}
+        </div>
+        <div className="item-meta-row" style={{ fontSize: 12 }}>
+          {[
+            (bio.addresses || []).length > 0 && `${bio.addresses.length} address${bio.addresses.length === 1 ? '' : 'es'}`,
+            fileCount > 0 && `${fileCount} file${fileCount === 1 ? '' : 's'}`,
+            linkCount > 0 && `${linkCount} linked item${linkCount === 1 ? '' : 's'}`,
+          ].filter(Boolean).join(' · ')}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function BiographiesView({ biographies, loading, error, onOpen, onNew }) {
+  const [filter, setFilter] = useState('')
+  const [sort, setSort] = useState('name') // name | birth | updated
+
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    let list = biographies
+    if (q) {
+      list = list.filter(b =>
+        [b.name, b.also_known_as, b.place_of_birth, b.place_of_death, b.notes, ...(b.tags || []),
+          ...(b.addresses || []).map(a => a.address)]
+          .filter(Boolean).some(v => v.toLowerCase().includes(q))
+      )
+    }
+    const birthKey = b => b.date_of_birth || (b.birth_year_estimated ? `${b.birth_year_estimated}` : '9999')
+    const nameKey = b => (b.sort_name || b.name || '').toLowerCase()
+    return [...list].sort((a, b) => {
+      if (sort === 'birth') return birthKey(a) < birthKey(b) ? -1 : birthKey(a) > birthKey(b) ? 1 : 0
+      if (sort === 'updated') return a.updated_at < b.updated_at ? 1 : -1
+      return nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0
+    })
+  }, [biographies, filter, sort])
+
+  return (
+    <>
+      <div className="board-header">
+        <div>
+          <h2 className="serif">Biographies</h2>
+          <p>People in your research — with or without photos. Attach files to a person and link them to archive items.</p>
+        </div>
+        <div className="header-actions">
+          <button className="btn" onClick={onNew}>+ New biography</button>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
+        <input
+          value={filter}
+          onChange={e => setFilter(e.target.value)}
+          placeholder="Filter by name, place, address, notes…"
+          style={{ flex: 1, minWidth: 220, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }}
+        />
+        <select value={sort} onChange={e => setSort(e.target.value)}
+          style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }}>
+          <option value="name">Sort: name A–Z</option>
+          <option value="birth">Sort: year of birth</option>
+          <option value="updated">Sort: recently edited</option>
+        </select>
+      </div>
+
+      {error && <div className="login-error">{error}</div>}
+      {loading ? (
+        <p className="mono" style={{ fontSize: 12.5 }}>Loading…</p>
+      ) : shown.length === 0 ? (
+        <div className="empty-state">
+          {biographies.length === 0 ? 'No biographies yet — add your first person.' : 'No biographies match that filter.'}
+        </div>
+      ) : (
+        <div className="board">
+          {shown.map(b => <BiographyCard key={b.id} bio={b} onClick={onOpen} />)}
+        </div>
+      )}
+    </>
+  )
+}

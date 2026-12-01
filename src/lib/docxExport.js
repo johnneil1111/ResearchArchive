@@ -1,5 +1,5 @@
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, ImageRun, Table, TableRow, TableCell, WidthType } from 'docx'
-import { supabase, BUCKET } from './supabase'
+import { db, BUCKET } from './db'
 
 /** Sniffs actual image format from its bytes rather than trusting the file
  * name — a mismatched declared type can make Word fail to render the image. */
@@ -14,7 +14,7 @@ function detectImageType(bytes) {
 async function tryGetImageBytes(item) {
   if (item.file_type !== 'image' || !item.file_path) return null
   try {
-    const { data, error } = await supabase.storage.from(BUCKET).download(item.file_path)
+    const { data, error } = await db.storage.from(BUCKET).download(item.file_path)
     if (error || !data) return null
     const bytes = new Uint8Array(await data.arrayBuffer())
     return { bytes, type: detectImageType(bytes) }

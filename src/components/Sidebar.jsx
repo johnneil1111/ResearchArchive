@@ -6,6 +6,7 @@ const VISIBLE_PROJECT_COUNT = 10
 export default function Sidebar({
   projects, activeProjectId, onSelectProject, onNewProject, onSignOut, itemCounts,
   searchValue, onSearchChange, onSearchSubmit, onOpenOneDriveExport, onOpenStats, onOpenSubjectIndex, onOpenThumbnailBackfill,
+  showingBiographies, onOpenBiographies, biographyCount, onOpenImport, accountName,
 }) {
   const [showOtherProjects, setShowOtherProjects] = useState(false)
   const total = Object.values(itemCounts).reduce((a, b) => a + b, 0)
@@ -37,7 +38,7 @@ export default function Sidebar({
         <input
           value={searchValue}
           onChange={e => onSearchChange(e.target.value)}
-          placeholder="Search subject, notes, OCR text…"
+          placeholder="Search items and people…"
           style={{
             width: '100%', padding: '8px 10px', borderRadius: 6,
             border: '1px solid #D8D2C2', background: '#FBF9F3', fontSize: 13,
@@ -52,10 +53,23 @@ export default function Sidebar({
       </form>
 
       <ul className="project-list">
+        <li
+          className={`project-item ${showingBiographies ? 'active' : ''}`}
+          onClick={onOpenBiographies}
+        >
+          <span>Biographies</span>
+          <span className="count">{biographyCount || 0}</span>
+        </li>
+      </ul>
+
+      <hr className="sidebar-divider" />
+      <div className="sidebar-section-label">Projects</div>
+
+      <ul className="project-list">
         {visibleProjects.map(p => (
           <li
             key={p.id}
-            className={`project-item ${p.id === activeProjectId ? 'active' : ''}`}
+            className={`project-item ${!showingBiographies && p.id === activeProjectId ? 'active' : ''}`}
             onClick={() => onSelectProject(p.id)}
           >
             <span>{p.name}</span>
@@ -114,6 +128,14 @@ export default function Sidebar({
       <button
         className="sidebar-add"
         style={{ marginTop: 8, borderStyle: 'solid' }}
+        onClick={onOpenImport}
+      >
+        Import from Supabase
+      </button>
+
+      <button
+        className="sidebar-add"
+        style={{ marginTop: 8, borderStyle: 'solid' }}
         onClick={onSignOut}
       >
         Sign out
@@ -126,6 +148,12 @@ export default function Sidebar({
           onSelect={(id) => { onSelectProject(id); setShowOtherProjects(false) }}
           onClose={() => setShowOtherProjects(false)}
         />
+      )}
+
+      {accountName && (
+        <p style={{ fontSize: 11, color: 'var(--slate)', marginTop: 8, wordBreak: 'break-all' }}>
+          Signed in as {accountName}
+        </p>
       )}
     </aside>
   )

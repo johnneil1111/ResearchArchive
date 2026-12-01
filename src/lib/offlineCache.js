@@ -1,18 +1,9 @@
-const PREFIX = 'archive-cache:'
+// No longer used for storage: the whole archive is now kept on this device
+// by store.js (in IndexedDB), which also covers working offline. These stay
+// as harmless no-ops so existing callers don't need changing.
 
-export function cacheGet(key) {
-  try {
-    const raw = localStorage.getItem(PREFIX + key)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
+export function cacheGet() {
+  return null
 }
 
-export function cacheSet(key, value) {
-  try {
-    localStorage.setItem(PREFIX + key, JSON.stringify(value))
-  } catch {
-    // storage full or unavailable — fine to skip caching silently
-  }
-}
+export function cacheSet() {}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Cropper } from 'react-cropper'
 import 'cropperjs/dist/cropper.css'
-import { supabase, BUCKET, getSignedUrl } from '../lib/supabase'
+import { db, BUCKET, getSignedUrl } from '../lib/db'
 import { getFullCanvas, applyColourAdjustments, applySharpen, rotateCanvas, autoEnhance, canvasToBlob } from '../lib/imageEditing'
 import { shareOrDownloadFile, downloadFile } from '../lib/shareFile'
 import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
@@ -139,7 +139,7 @@ export default function ImageEditor({ item, onClose, onSaved }) {
       const uid = crypto.randomUUID()
       const path = `${item.owner_id}/${item.project_id}/${uid}-${filename}`
 
-      const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
+      const { error: uploadErr } = await db.storage.from(BUCKET).upload(path, file)
       if (uploadErr) throw uploadErr
 
       // A thumbnail for the new version too, so the board grid doesn't fall
@@ -149,14 +149,14 @@ export default function ImageEditor({ item, onClose, onSaved }) {
         const thumbBlob = await generateThumbnail(file)
         if (thumbBlob) {
           const tPath = `${item.owner_id}/${item.project_id}/thumbs/${uid}-thumb.jpg`
-          const { error: thumbErr } = await supabase.storage.from(BUCKET).upload(tPath, thumbBlob)
+          const { error: thumbErr } = await db.storage.from(BUCKET).upload(tPath, thumbBlob)
           if (!thumbErr) thumbPath = tPath
         }
       } catch { /* thumbnail is a nice-to-have here, not required */ }
 
       const versionType = hasCrop && !hasAdjustments ? 'cropped' : 'modified'
 
-      const { data: inserted, error: insertErr } = await supabase.from('items').insert({
+      const { data: inserted, error: insertErr } = await db.from('items').insert({
         owner_id: item.owner_id,
         project_id: item.project_id,
         folder_id: item.folder_id,

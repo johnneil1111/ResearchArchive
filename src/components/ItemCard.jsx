@@ -1,7 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useEffect, useRef, useState } from 'react'
-import { getSignedUrl } from '../lib/supabase'
+import { getThumbUrl } from '../lib/db'
 
 export default function ItemCard({ item, onClick, onImageClick, selectMode, selected, onToggleSelect }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -29,7 +29,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
     if (!inView) return
     const path = item.thumbnail_path || (item.file_type === 'image' ? item.file_path : null)
     if (path) {
-      getSignedUrl(path).then(url => { if (active) setThumbUrl(url) })
+      getThumbUrl(path).then(url => { if (active) setThumbUrl(url) })
     }
     return () => { active = false }
   }, [inView, item.thumbnail_path, item.file_path, item.file_type])
@@ -72,7 +72,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
           src={thumbUrl}
           alt={item.title || 'item'}
           loading="lazy"
-          onClick={(e) => { e.stopPropagation(); selectMode ? cardClick() : onImageClick(item, thumbUrl) }}
+          onClick={(e) => { e.stopPropagation(); selectMode ? cardClick() : onImageClick(item, null) }}
         />
       ) : item.file_type === 'document' ? (
         <div

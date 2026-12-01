@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as mammoth from 'mammoth'
-import { supabase, BUCKET } from '../lib/supabase'
+import { db, BUCKET } from '../lib/db'
 import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
 const NEAR_DUPLICATE_THRESHOLD = 6 // out of 64 bits — lower = stricter match
@@ -37,7 +37,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     })))
 
     const hashes = withHashes.map(w => w.hash)
-    const { data: exact } = await supabase
+    const { data: exact } = await db
       .from('items').select('title, file_hash')
       .eq('owner_id', ownerId).in('file_hash', hashes)
     const exactMap = new Map((exact || []).map(i => [i.file_hash, i.title]))
@@ -46,7 +46,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     // be a wide scan across the whole archive, so skip it otherwise.
     let existingPhashes = []
     if (withHashes.some(w => w.phash)) {
-      const { data } = await supabase
+      const { data } = await db
         .from('items').select('title, phash')
         .eq('owner_id', ownerId).not('phash', 'is', null)
       existingPhashes = data || []
@@ -128,7 +128,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
       setStageLabel(`Uploading ${done + 1} / ${toUpload.length}…`)
       const uid = crypto.randomUUID()
       const path = `${ownerId}/${projectId}/${uid}-${file.name}`
-      const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
+      const { error: uploadErr } = await db.storage.from(BUCKET).upload(path, file)
       if (uploadErr) {
         setError(`Failed to upload ${file.name}: ${uploadErr.message}`)
         setUploading(false)
@@ -146,7 +146,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
           const thumbBlob = await generateThumbnail(file)
           if (thumbBlob) {
             thumbPath = `${ownerId}/${projectId}/thumbs/${uid}-thumb.jpg`
-            const { error: thumbErr } = await supabase.storage.from(BUCKET).upload(thumbPath, thumbBlob)
+            const { error: thumbErr } = await db.storage.from(BUCKET).upload(thumbPath, thumbBlob)
             if (thumbErr) thumbPath = path // upload failed — fall back rather than block the whole item
           }
         } catch {
@@ -177,7 +177,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
     }
 
     setStageLabel('Saving…')
-    const { error: insertErr } = await supabase.from('items').insert(rows)
+    const { error: insertErr } = await db.from('items').insert(rows)
     setUploading(false)
     setStageLabel('')
     if (insertErr) {

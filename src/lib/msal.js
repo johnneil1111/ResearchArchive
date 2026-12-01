@@ -1,71 +1,107 @@
 import { PublicClientApplication } from '@azure/msal-browser'
 
-// Built lazily (not at module load) so that deploying without the OneDrive
-// Azure setup done yet never breaks the rest of the app — the whole app
-// used to import this file at startup, and constructing MSAL eagerly with
-// a missing client ID risked crashing the entire page on load, the same
-// way an invalid Supabase URL once did. Now it only matters if/when
-// someone actually clicks "Connect to OneDrive".
+// Microsoft sign-in. This is now the app's only login: your archive lives
+// in your own OneDrive, so signing in with that Microsoft account is what
+// unlocks it.
+//
+// The Azure "Application (client) ID" can be baked in at build time
+// (VITE_MSAL_CLIENT_ID) or typed into the sign-in screen once per device,
+// where it's remembered in this browser. That way the hosted site needs no
+// build settings at all.
+//
+// Redirect sign-in (not popups) is used throughout, because popups are
+// unreliable on iPad — especially when the app is added to the home screen.
 
 export const GRAPH_SCOPES = ['Files.ReadWrite', 'offline_access', 'User.Read']
+const CLIENT_ID_KEY = 'research-archive:msal-client-id'
 
 let msalInstance = null
 let initPromise = null
 
-function configured() {
+export function getClientId() {
+  return import.meta.env.VITE_MSAL_CLIENT_ID || localStorage.getItem(CLIENT_ID_KEY) || ''
+}
+
+export function setClientId(id) {
+  localStorage.setItem(CLIENT_ID_KEY, id.trim())
+  msalInstance = null
+  initPromise = null
+}
+
+export function isClientIdBuiltIn() {
   return Boolean(import.meta.env.VITE_MSAL_CLIENT_ID)
 }
 
+export function isOneDriveConfigured() {
+  return Boolean(getClientId())
+}
+
+/** The address Microsoft sends you back to after signing in — this page's folder. */
+export function redirectUri() {
+  const url = new URL('.', window.location.href)
+  url.search = ''
+  url.hash = ''
+  return url.href
+}
+
 async function ready() {
-  if (!configured()) {
-    throw new Error('OneDrive export isn\'t set up yet — see ONEDRIVE_SETUP.md to add VITE_MSAL_CLIENT_ID.')
-  }
+  const clientId = getClientId()
+  if (!clientId) throw new Error('No Microsoft client ID set yet.')
   if (!msalInstance) {
     msalInstance = new PublicClientApplication({
       auth: {
-        clientId: import.meta.env.VITE_MSAL_CLIENT_ID,
+        clientId,
         authority: 'https://login.microsoftonline.com/common',
-        redirectUri: window.location.origin,
+        redirectUri: redirectUri(),
+        navigateToLoginRequestUrl: false,
       },
       cache: { cacheLocation: 'localStorage' },
     })
+    initPromise = msalInstance.initialize().then(() => msalInstance.handleRedirectPromise())
   }
-  if (!initPromise) initPromise = msalInstance.initialize()
   await initPromise
   return msalInstance
 }
 
-export function isOneDriveConfigured() {
-  return configured()
-}
-
-export function getActiveAccount() {
-  if (!msalInstance) return null
-  const accounts = msalInstance.getAllAccounts()
-  return accounts[0] || null
-}
-
-export async function signInToOneDrive() {
+/** Finishes any sign-in redirect and returns the signed-in account, or null. */
+export async function initAuth() {
+  if (!isOneDriveConfigured()) return null
   const instance = await ready()
-  const result = await instance.loginPopup({ scopes: GRAPH_SCOPES })
-  return result.account
+  return getActiveAccount(instance)
 }
 
-export async function signOutOfOneDrive() {
+export function getActiveAccount(instance = msalInstance) {
+  if (!instance) return null
+  return instance.getActiveAccount() || instance.getAllAccounts()[0] || null
+}
+
+export async function signIn() {
   const instance = await ready()
-  const account = getActiveAccount()
-  if (account) await instance.logoutPopup({ account })
+  await instance.loginRedirect({ scopes: GRAPH_SCOPES, prompt: 'select_account' })
+}
+
+export async function signOut() {
+  const instance = await ready()
+  const account = getActiveAccount(instance)
+  await instance.logoutRedirect({ account, postLogoutRedirectUri: redirectUri() })
 }
 
 export async function getGraphToken() {
   const instance = await ready()
-  const account = getActiveAccount()
-  if (!account) throw new Error('Not signed in to OneDrive')
+  const account = getActiveAccount(instance)
+  if (!account) throw new Error('Not signed in to Microsoft')
   try {
     const result = await instance.acquireTokenSilent({ scopes: GRAPH_SCOPES, account })
     return result.accessToken
   } catch {
-    const result = await instance.acquireTokenPopup({ scopes: GRAPH_SCOPES, account })
-    return result.accessToken
+    // Session expired (e.g. after a long gap between uses) — sign in again.
+    // Any unsaved edits are kept on this device and saved after the redirect.
+    await instance.acquireTokenRedirect({ scopes: GRAPH_SCOPES, account })
+    throw new Error('Signing in again…')
   }
 }
+
+// Kept for the "Export to OneDrive" window, which used to have its own
+// separate connect step. You're always connected now.
+export async function signInToOneDrive() { return getActiveAccount() }
+export async function signOutOfOneDrive() { return signOut() }

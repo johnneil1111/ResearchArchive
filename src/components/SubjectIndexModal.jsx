@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { db } from '../lib/db'
 
 async function fetchAllSubjects() {
   let all = []
@@ -7,7 +7,7 @@ async function fetchAllSubjects() {
   const pageSize = 1000
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const { data } = await supabase
+    const { data } = await db
       .from('items').select('subject')
       .not('subject', 'is', null)
       .range(from, from + pageSize - 1)

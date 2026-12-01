@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { supabase, BUCKET } from '../lib/supabase'
+import { db, BUCKET } from '../lib/db'
 import { signInToOneDrive, signOutOfOneDrive, getGraphToken, getActiveAccount, isOneDriveConfigured } from '../lib/msal'
 import { getOrCreateFolderPath, uploadFile, buildProjectCsv, guessExtension } from '../lib/graphExport'
 
 async function fetchAllFolders(projectIds) {
-  const { data } = await supabase.from('folders').select('*').in('project_id', projectIds)
+  const { data } = await db.from('folders').select('*').in('project_id', projectIds)
   return data || []
 }
 
@@ -14,7 +14,7 @@ async function fetchAllItems(projectIds) {
   const pageSize = 1000
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const { data } = await supabase
+    const { data } = await db
       .from('items').select('*')
       .in('project_id', projectIds)
       .range(from, from + pageSize - 1)
@@ -89,11 +89,11 @@ export default function OneDriveExportModal({ projects, onClose }) {
                 const folderId = await getOrCreateFolderPath(
                   token, ['Research Archive', project.name, folderName], folderCache
                 )
-                const { data: blob, error: dlErr } = await supabase.storage.from(BUCKET).download(item.file_path)
+                const { data: blob, error: dlErr } = await db.storage.from(BUCKET).download(item.file_path)
                 if (dlErr || !blob) throw new Error(dlErr?.message || 'could not download file')
                 const filename = item.original_filename || `${item.title || 'item'}${guessExtension(item.file_type)}`
                 await uploadFile(token, folderId, filename, blob, blob.type)
-                await supabase.from('items').update({
+                await db.from('items').update({
                   onedrive_synced_at: new Date().toISOString(),
                   onedrive_synced_hash: item.file_hash || null,
                 }).eq('id', item.id)
@@ -138,7 +138,7 @@ export default function OneDriveExportModal({ projects, onClose }) {
 
         {!isOneDriveConfigured() ? (
           <p style={{ fontSize: 13, color: 'var(--slate)' }}>
-            OneDrive export isn't set up yet. See <code>ONEDRIVE_SETUP.md</code> in
+            OneDrive export isn't set up yet. See the README in
             the project folder for the one-time steps (a quick, free Azure app
             registration), then add <code>VITE_MSAL_CLIENT_ID</code> to your
             environment variables and redeploy. Everything else in the app
@@ -152,10 +152,8 @@ export default function OneDriveExportModal({ projects, onClose }) {
         ) : (
           <>
             <p style={{ fontSize: 12.5, color: '#52544B' }}>
-              Connected as {account.username}. <button onClick={handleDisconnect}
-                style={{ background: 'none', border: 'none', color: '#A8432E', cursor: 'pointer', padding: 0, fontSize: 12.5 }}>
-                Disconnect
-              </button>
+              Exporting to the OneDrive of {account.username}, into a separate “Research Archive” folder
+              (your live archive in “Research Archive Data” isn't touched).
             </p>
 
             <div className="field">

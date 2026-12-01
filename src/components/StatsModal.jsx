@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { db } from '../lib/db'
 
 async function fetchAllItemsForOwner() {
   let all = []
@@ -7,7 +7,7 @@ async function fetchAllItemsForOwner() {
   const pageSize = 1000
   // eslint-disable-next-line no-constant-condition
   while (true) {
-    const { data } = await supabase
+    const { data } = await db
       .from('items').select('id, project_id, version_type, file_type, date_precise, date_estimated_year')
       .range(from, from + pageSize - 1)
     if (!data || data.length === 0) break

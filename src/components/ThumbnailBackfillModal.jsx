@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { supabase, BUCKET } from '../lib/supabase'
+import { db, BUCKET } from '../lib/db'
 import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)) }
@@ -11,7 +11,7 @@ function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)) }
  * many items fail at once.
  */
 async function createSignedUrlWithReason(path, expiresIn = 3600) {
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, expiresIn)
+  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, expiresIn)
   if (error) throw new Error(error.message || 'signed URL request failed')
   return data.signedUrl
 }
@@ -56,7 +56,7 @@ export default function ThumbnailBackfillModal({ ownerId, onClose }) {
             const pathParts = item.file_path.split('/')
             const ownerAndProject = pathParts.slice(0, 2).join('/')
             const thumbPath = `${ownerAndProject}/thumbs/${uid}-thumb.jpg`
-            const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(thumbPath, thumbBlob)
+            const { error: uploadErr } = await db.storage.from(BUCKET).upload(thumbPath, thumbBlob)
             if (uploadErr) throw new Error(uploadErr.message || 'thumbnail upload failed')
             updates.thumbnail_path = thumbPath
           } else {
@@ -77,7 +77,7 @@ export default function ThumbnailBackfillModal({ ownerId, onClose }) {
           return { ok: false, message: 'could not read image data (unsupported format for this browser)' }
         }
 
-        const { error: updateErr } = await supabase.from('items').update(updates).eq('id', item.id)
+        const { error: updateErr } = await db.from('items').update(updates).eq('id', item.id)
         if (updateErr) throw new Error(updateErr.message || 'database update failed')
 
         return { ok: true }
@@ -100,7 +100,7 @@ export default function ThumbnailBackfillModal({ ownerId, onClose }) {
     const pageSize = 500
     // eslint-disable-next-line no-constant-condition
     while (true) {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('items')
         .select('id, file_path, thumbnail_path, image_quality')
         .eq('owner_id', ownerId)

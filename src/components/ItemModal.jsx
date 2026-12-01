@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as mammoth from 'mammoth'
-import { supabase, BUCKET, getSignedUrl } from '../lib/supabase'
+import { db, BUCKET, getSignedUrl } from '../lib/db'
 import { regenerateTextDocx, exportFigureList } from '../lib/docxExport'
 import { shareOrDownloadFile } from '../lib/shareFile'
 import SaveToOneDriveModal from './SaveToOneDriveModal'
@@ -9,6 +9,7 @@ import ExpandableTextField from './ExpandableTextField'
 export default function ItemModal({
   item, candidateItems, folders, tagOptions, projectName,
   onSave, onDelete, onClose, onCompare, onShare, onItemsChanged,
+  biographies = [], onOpenBiography, onBiographiesChanged,
 }) {
   const [title, setTitle] = useState(item.title || '')
   const [subject, setSubject] = useState(item.subject || '')
@@ -41,6 +42,36 @@ export default function ItemModal({
   useEffect(() => {
     if (item.file_path) getSignedUrl(item.file_path).then(setPreviewUrl)
   }, [item.file_path])
+
+  // ---- people (biographies) linked to this item — saved immediately ----
+  const [linkedPeopleIds, setLinkedPeopleIds] = useState([])
+  const [personToAdd, setPersonToAdd] = useState('')
+
+  useEffect(() => {
+    let active = true
+    db.from('biography_items').select('biography_id').eq('item_id', item.id)
+      .then(({ data }) => { if (active) setLinkedPeopleIds((data || []).map(r => r.biography_id)) })
+    return () => { active = false }
+  }, [item.id])
+
+  async function linkPerson() {
+    if (!personToAdd || linkedPeopleIds.includes(personToAdd)) { setPersonToAdd(''); return }
+    const { error } = await db.from('biography_items')
+      .insert({ biography_id: personToAdd, item_id: item.id, owner_id: item.owner_id })
+    if (!error) {
+      setLinkedPeopleIds(prev => [...prev, personToAdd])
+      onBiographiesChanged?.()
+    }
+    setPersonToAdd('')
+  }
+
+  async function unlinkPerson(bioId) {
+    await db.from('biography_items').delete().eq('biography_id', bioId).eq('item_id', item.id)
+    setLinkedPeopleIds(prev => prev.filter(id => id !== bioId))
+    onBiographiesChanged?.()
+  }
+
+  const linkedPeople = linkedPeopleIds.map(id => biographies.find(b => b.id === id)).filter(Boolean)
 
   function copyCitation() {
     const folderName = folders.find(f => f.id === folderId)?.name
@@ -159,10 +190,10 @@ export default function ItemModal({
       }
 
       const path = `${item.owner_id}/${item.project_id}/${crypto.randomUUID()}-${file.name}`
-      const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
+      const { error: uploadErr } = await db.storage.from(BUCKET).upload(path, file)
       if (uploadErr) throw uploadErr
 
-      const { error: insertErr } = await supabase.from('items').insert({
+      const { error: insertErr } = await db.from('items').insert({
         owner_id: item.owner_id,
         project_id: item.project_id,
         folder_id: item.folder_id,
@@ -217,9 +248,9 @@ export default function ItemModal({
         const filename = `${title || 'document'} (regenerated).docx`
         const file = new File([blob], filename, { type: blob.type })
         const path = `${item.owner_id}/${item.project_id}/${crypto.randomUUID()}-${filename}`
-        const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(path, file)
+        const { error: uploadErr } = await db.storage.from(BUCKET).upload(path, file)
         if (uploadErr) throw uploadErr
-        const { error: insertErr } = await supabase.from('items').insert({
+        const { error: insertErr } = await db.from('items').insert({
           owner_id: item.owner_id,
           project_id: item.project_id,
           folder_id: item.folder_id,
@@ -399,6 +430,33 @@ export default function ItemModal({
           <datalist id="item-tag-options">
             {(tagOptions || []).map(t => <option key={t} value={t} />)}
           </datalist>
+        </div>
+
+        <div className="field">
+          <label>People in this item (links to Biographies — saved straight away)</label>
+          {linkedPeople.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+              {linkedPeople.map(b => (
+                <span key={b.id} className="person-chip">
+                  <span className="person-name" onClick={() => onOpenBiography?.(b)} title="Open biography">{b.name}</span>
+                  <button type="button" onClick={() => unlinkPerson(b.id)} aria-label={`Unlink ${b.name}`}>×</button>
+                </span>
+              ))}
+            </div>
+          )}
+          {biographies.length > 0 ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <select value={personToAdd} onChange={e => setPersonToAdd(e.target.value)} style={{ flex: 1 }}>
+                <option value="">— Choose a person to link —</option>
+                {biographies.filter(b => !linkedPeopleIds.includes(b.id)).map(b => (
+                  <option key={b.id} value={b.id}>{b.name}{b.also_known_as ? ` (${b.also_known_as})` : ''}</option>
+                ))}
+              </select>
+              <button type="button" className="btn btn-outline" onClick={linkPerson} disabled={!personToAdd}>Link</button>
+            </div>
+          ) : (
+            <p style={{ fontSize: 11.5, color: 'var(--slate)', margin: 0 }}>No biographies yet — create people from “Biographies” in the sidebar.</p>
+          )}
         </div>
 
         <ExpandableTextField

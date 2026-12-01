@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { supabase, BUCKET } from '../lib/supabase'
+import { db, BUCKET } from '../lib/db'
 import { signInToOneDrive, signOutOfOneDrive, getGraphToken, getActiveAccount, isOneDriveConfigured } from '../lib/msal'
 import { getOrCreateFolderPath, uploadFile } from '../lib/graphExport'
 
@@ -41,14 +41,14 @@ export default function SaveToOneDriveModal({ item, projectName, folderName, blo
       let fileBlob = blob
       let name = filename
       if (!fileBlob) {
-        const { data, error: dlErr } = await supabase.storage.from(BUCKET).download(item.file_path)
+        const { data, error: dlErr } = await db.storage.from(BUCKET).download(item.file_path)
         if (dlErr || !data) throw new Error(dlErr?.message || 'Could not download the file.')
         fileBlob = data
         name = item.original_filename || `${item.title || 'item'}.docx`
       }
       await uploadFile(token, folderId, name, fileBlob, fileBlob.type)
       if (item) {
-        await supabase.from('items').update({
+        await db.from('items').update({
           onedrive_synced_at: new Date().toISOString(),
           onedrive_synced_hash: item.file_hash || null,
         }).eq('id', item.id)
@@ -82,10 +82,7 @@ export default function SaveToOneDriveModal({ item, projectName, folderName, blo
         ) : (
           <>
             <p style={{ fontSize: 12.5, color: '#52544B' }}>
-              Connected as {account.username}. <button onClick={handleDisconnect}
-                style={{ background: 'none', border: 'none', color: '#A8432E', cursor: 'pointer', padding: 0, fontSize: 12.5 }}>
-                Disconnect
-              </button>
+              Saving a copy to the OneDrive of {account.username}, in the “Research Archive” folder.
             </p>
             <button className="btn" onClick={handleSave} disabled={working}>
               {working ? 'Saving…' : 'Save this file'}
