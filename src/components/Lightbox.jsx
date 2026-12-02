@@ -106,7 +106,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         zIndex: 60, padding: 24,
       }}
     >
-      <div style={{
+      <div className="lightbox-toolbar" style={{
         position: 'absolute', top: 18, right: 22, display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '80vw',
       }}>
         {item.file_type === 'image' && onEditImage && (

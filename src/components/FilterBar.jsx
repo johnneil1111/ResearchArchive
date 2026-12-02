@@ -46,7 +46,7 @@ export default function FilterBar({
   }
 
   return (
-    <div style={{
+    <div className="filter-bar" style={{
       display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10,
       padding: '10px 0', marginBottom: 4, borderBottom: '1px solid var(--line)',
     }}>

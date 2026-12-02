@@ -33,6 +33,9 @@ export default function App() {
   const [session, setSession] = useState(undefined) // undefined = loading
   const [loadError, setLoadError] = useState('')
   const [showImport, setShowImport] = useState(false)
+  // Phone layout: the sidebar becomes a slide-out menu, and filters fold away.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [projects, setProjects] = useState([])
   const [activeProjectId, setActiveProjectId] = useState(null)
   const [folders, setFolders] = useState([])
@@ -516,6 +519,21 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <div className="mobile-bar">
+        <button className="mobile-menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">☰</button>
+        <span className="mobile-bar-title serif">
+          {searchResults !== null ? 'Search' : showBiographies ? 'Biographies' : (activeProject?.name || 'Archive')}
+        </span>
+      </div>
+      {menuOpen && <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />}
+      <div
+        className={`sidebar-wrap ${menuOpen ? 'open' : ''}`}
+        onClickCapture={(e) => {
+          // On a phone, choosing anything in the menu closes it (typing in search doesn't).
+          if (e.target.closest('button, li')) setTimeout(() => setMenuOpen(false), 0)
+        }}
+        onSubmitCapture={() => setTimeout(() => setMenuOpen(false), 0)}
+      >
       <Sidebar
         projects={projects}
         activeProjectId={activeProjectId}
@@ -536,6 +554,7 @@ export default function App() {
         onOpenBiographies={handleOpenBiographies}
         biographyCount={biographies.length}
       />
+      </div>
 
       <main className="main">
         <SyncStatus />
@@ -643,6 +662,10 @@ export default function App() {
               />
             )}
 
+            <button className="btn btn-outline mobile-only filters-toggle" onClick={() => setFiltersOpen(o => !o)}>
+              {filtersOpen ? 'Hide filters' : 'Filters & sorting'}
+            </button>
+            <div className={`filter-wrap ${filtersOpen ? 'open' : ''}`}>
             <FilterBar
               filters={filters}
               onChange={setFilters}
@@ -656,6 +679,7 @@ export default function App() {
               totalCount={folderScopedItems.length}
               onPrint={handlePrint}
             />
+            </div>
 
             <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
               <button

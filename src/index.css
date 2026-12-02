@@ -523,3 +523,77 @@ button {
   border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
   max-height: 180px; overflow-y: auto; background: var(--paper); white-space: pre-wrap;
 }
+
+/* ---------------- Phones (narrow screens) ---------------- */
+
+.mobile-bar, .mobile-only { display: none; }
+.sidebar-wrap { display: contents; }
+
+@media (max-width: 760px) {
+  .app-shell { display: block; height: auto; min-height: 100vh; }
+
+  .mobile-bar {
+    display: flex; align-items: center; gap: 12px;
+    position: sticky; top: 0; z-index: 40;
+    background: var(--paper-raised); border-bottom: 1px solid var(--line);
+    padding: 10px 14px;
+  }
+  .mobile-menu-btn {
+    border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+    border-radius: 6px; font-size: 20px; line-height: 1; padding: 6px 11px;
+  }
+  .mobile-bar-title {
+    font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* Sidebar slides in from the left */
+  .sidebar-wrap { display: block; }
+  .sidebar-wrap .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 70;
+    width: min(300px, 86vw);
+    transform: translateX(-105%); transition: transform 0.22s ease;
+    box-shadow: none;
+  }
+  .sidebar-wrap.open .sidebar { transform: none; box-shadow: 4px 0 30px rgba(0,0,0,0.25); }
+  .drawer-backdrop { position: fixed; inset: 0; z-index: 65; background: rgba(35,36,31,0.45); }
+
+  .main { overflow: visible; padding: 14px 14px 60px; }
+  .sync-status { margin: 0 0 8px; }
+
+  .board-header { flex-direction: column; gap: 10px; margin-bottom: 14px; }
+  .board-header h2 { font-size: 22px; }
+  .header-actions { flex-wrap: wrap; }
+  .header-actions .btn { padding: 8px 11px; }
+
+  /* Touch screens keep the hover look after a tap — stop outline buttons going dark */
+  .btn-outline:hover, .btn-outline:active { background: transparent; color: var(--ink); }
+
+  /* Two columns of cards */
+  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .item-title { font-size: 14px; }
+  .item-body { padding: 10px 11px 12px; }
+
+  /* Filters fold away behind a button */
+  .mobile-only { display: inline-block; }
+  .filters-toggle { margin-bottom: 10px; }
+  .filter-wrap .filter-bar { display: none !important; }
+  .filter-wrap.open .filter-bar { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px !important; }
+  .filter-wrap.open .filter-bar > * { width: 100%; min-width: 0 !important; box-sizing: border-box; }
+
+  /* Edit windows fill the screen, fields stacked */
+  .modal-backdrop { padding: 0; align-items: stretch; }
+  .modal {
+    max-width: none !important; max-height: none; height: 100%;
+    border-radius: 0; padding: 18px 16px 28px;
+  }
+  .field-row, .field-row.bio-three { grid-template-columns: 1fr; gap: 0; margin-bottom: 0; }
+  .field input, .field select, .field textarea { min-width: 0; }
+  .modal-actions { flex-wrap: wrap; gap: 10px; }
+
+  /* Photo viewer buttons wrap across the top */
+  .lightbox-toolbar {
+    top: 10px !important; left: 10px !important; right: 10px !important;
+    max-width: none !important; justify-content: center !important; gap: 6px !important;
+  }
+  .lightbox-toolbar .btn { padding: 6px 9px; font-size: 12px; }
+}
