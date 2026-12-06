@@ -67,8 +67,8 @@ export default function TimelineView({ items, onItemClick }) {
             >
               <TimelineThumb item={item} />
               <div style={{ minWidth: 0 }}>
-                <p style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{item.title || 'Untitled item'}</p>
-                {item.subject && <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--slate)' }}>{item.subject}</p>}
+                <p style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{item.subject || item.title || 'Untitled item'}</p>
+                {item.subject && item.title && <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--slate)' }}>{item.title}</p>}
                 <div style={{ display: 'flex', gap: 8, marginTop: 3 }}>
                   <span className={`version-badge ${item.version_type}`}>{item.version_type}</span>
                   {item.date_precise && <span className="mono" style={{ fontSize: 11.5, color: 'var(--slate)' }}>{item.date_precise}</span>}

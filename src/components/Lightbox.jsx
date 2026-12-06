@@ -134,6 +134,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         >
           {working === 'send' ? 'Preparing…' : 'Send'}
         </button>
+        {item.file_type !== 'video' && (
         <button
           className="btn btn-outline"
           style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
@@ -142,6 +143,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         >
           {working === 'replace' ? 'Saving…' : 'Bring back edited photo'}
         </button>
+        )}
         <input
           ref={replaceInputRef}
           type="file"
@@ -165,7 +167,16 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         </button>
       </div>
 
-      {url ? (
+      {url && item.file_type === 'video' ? (
+        <video
+          src={url}
+          controls
+          autoPlay
+          playsInline
+          onClick={(e) => e.stopPropagation()}
+          style={{ maxWidth: '92vw', maxHeight: '80vh', borderRadius: 4, background: '#000' }}
+        />
+      ) : url ? (
         <img
           src={url}
           alt={item.title || ''}
@@ -177,11 +188,15 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
       )}
 
       <p style={{ color: '#D8D2C2', marginTop: 14, fontSize: 13.5 }}>
-        {item.title || 'Untitled item'}{item.subject ? ` — ${item.subject}` : ''}
+        {item.subject
+          ? <><strong>{item.subject}</strong>{item.title ? ` — ${item.title}` : ''}</>
+          : (item.title || 'Untitled item')}
       </p>
-      <p style={{ color: '#8C8A7E', marginTop: 2, fontSize: 11.5 }}>
-        Download, edit in your photo editor app, then use "Bring back edited photo" to save the result here as a new version.
-      </p>
+      {item.file_type !== 'video' && (
+        <p style={{ color: '#8C8A7E', marginTop: 2, fontSize: 11.5 }}>
+          Download, edit in your photo editor app, then use "Bring back edited photo" to save the result here as a new version.
+        </p>
+      )}
       {notice && <p style={{ color: '#D8D2C2', marginTop: 4, fontSize: 12.5 }}>{notice}</p>}
     </div>
   )

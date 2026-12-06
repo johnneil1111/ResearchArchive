@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import * as mammoth from 'mammoth'
 import { db, BUCKET } from '../lib/db'
-import { hashFile, extractExif, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail, estimateImageQuality } from '../lib/fileTools'
+import { hashFile, extractExif, generateVideoThumbnail, ocrImage, terminateOcrWorker, perceptualHash, hammingDistance, guessYearFromText, generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
 const NEAR_DUPLICATE_THRESHOLD = 6 // out of 64 bits — lower = stricter match
 
 function guessFileType(file) {
   if (file.type.startsWith('image/')) return 'image'
+  if (file.type.startsWith('video/') || /\.(mp4|m4v|mov)$/i.test(file.name)) return 'video'
   if (file.type === 'application/pdf') return 'pdf'
   const name = file.name.toLowerCase()
   if (name.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'document'
@@ -141,6 +142,18 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
       // any reason (unsupported format, browser quirk) — nothing is lost,
       // it just means that one item won't get the egress saving.
       let thumbPath = path
+      if (fileType === 'video') {
+        // A still frame from near the start, so the card shows a picture.
+        thumbPath = null
+        try {
+          const poster = await generateVideoThumbnail(file)
+          if (poster) {
+            const posterPath = `${ownerId}/${projectId}/thumbs/${uid}-thumb.jpg`
+            const { error: thumbErr } = await db.storage.from(BUCKET).upload(posterPath, poster)
+            if (!thumbErr) thumbPath = posterPath
+          }
+        } catch { thumbPath = null }
+      }
       if (fileType === 'image') {
         try {
           const thumbBlob = await generateThumbnail(file)
@@ -162,7 +175,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
         version_type: 'original',
         file_path: path,
         file_type: fileType,
-        thumbnail_path: fileType === 'image' ? thumbPath : null,
+        thumbnail_path: fileType === 'image' || fileType === 'video' ? thumbPath : null,
         file_hash: hash,
         phash: phash || null,
         original_filename: file.name,
@@ -204,7 +217,7 @@ export default function UploadModal({ ownerId, projectId, folderId, onDone, onCl
 
         <div className="field">
           <label>Files</label>
-          <input type="file" multiple onChange={handleFileChange} accept="image/*,application/pdf,text/plain,.doc,.docx" disabled={uploading} />
+          <input type="file" multiple onChange={handleFileChange} accept="image/*,video/*,.mp4,.m4v,.mov,application/pdf,text/plain,.doc,.docx" disabled={uploading} />
         </div>
 
         <div className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

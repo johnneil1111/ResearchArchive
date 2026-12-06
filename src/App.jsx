@@ -29,6 +29,8 @@ import ImportModal from './components/ImportModal'
 import SyncStatus from './components/SyncStatus'
 import { subscribe as subscribeStore, refreshIfChanged } from './lib/store'
 
+const LAST_PROJECT_KEY = 'research-archive:last-project'
+
 export default function App() {
   const [session, setSession] = useState(undefined) // undefined = loading
   const [loadError, setLoadError] = useState('')
@@ -38,6 +40,9 @@ export default function App() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [projects, setProjects] = useState([])
   const [activeProjectId, setActiveProjectId] = useState(null)
+  useEffect(() => {
+    if (activeProjectId) { try { localStorage.setItem(LAST_PROJECT_KEY, activeProjectId) } catch { /* ignore */ } }
+  }, [activeProjectId])
   const [folders, setFolders] = useState([])
   const [activeFolderId, setActiveFolderId] = useState(null)
   const [items, setItems] = useState([])
@@ -115,7 +120,12 @@ export default function App() {
     setUsingCachedData(false)
     setProjects(data)
     if (ownerIdForCache) cacheSet(`projects:${ownerIdForCache}`, data)
-    if (data.length && !activeProjectId) setActiveProjectId(data[0].id)
+    if (data.length && !activeProjectId) {
+      // Reopen on the project you were last looking at (remembered on this device).
+      let last = null
+      try { last = localStorage.getItem(LAST_PROJECT_KEY) } catch { /* storage unavailable */ }
+      setActiveProjectId(data.some(p => p.id === last) ? last : data[0].id)
+    }
   }, [activeProjectId])
 
   const loadCounts = useCallback(async () => {

@@ -3,6 +3,21 @@ import { createWorker } from 'tesseract.js'
 
 /** SHA-256 hash of a file's contents, used for duplicate detection. */
 export async function hashFile(file) {
+  // Very large files (videos) are fingerprinted from their size plus their
+  // first and last 8 MB, rather than read whole into memory — enough to spot
+  // the same file uploaded twice without risking a crash on a phone.
+  const BIG = 100 * 1024 * 1024
+  if (file.size > BIG) {
+    const head = await file.slice(0, 8 * 1024 * 1024).arrayBuffer()
+    const tail = await file.slice(file.size - 8 * 1024 * 1024).arrayBuffer()
+    const sizeBytes = new TextEncoder().encode(`size:${file.size}`)
+    const combined = new Uint8Array(head.byteLength + tail.byteLength + sizeBytes.length)
+    combined.set(new Uint8Array(head), 0)
+    combined.set(new Uint8Array(tail), head.byteLength)
+    combined.set(sizeBytes, head.byteLength + tail.byteLength)
+    const digest = await crypto.subtle.digest('SHA-256', combined)
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('')
+  }
   const buffer = await file.arrayBuffer()
   const digest = await crypto.subtle.digest('SHA-256', buffer)
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('')
@@ -178,4 +193,55 @@ export function guessYearFromText(text) {
   const currentYear = new Date().getFullYear()
   const plausible = matches.map(Number).filter(y => y <= currentYear)
   return plausible.length ? plausible[0] : null
+}
+
+/**
+ * A still frame from a video (about a second in), as a small JPEG for the
+ * card. Returns null if the browser can't decode the video — the card then
+ * just shows a "video" placeholder.
+ */
+export function generateVideoThumbnail(file, maxDim = 480, quality = 0.75) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file)
+    const video = document.createElement('video')
+    let finished = false
+    const done = (blob) => {
+      if (finished) return
+      finished = true
+      URL.revokeObjectURL(url)
+      resolve(blob || null)
+    }
+    const timer = setTimeout(() => done(null), 15000)
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    video.onerror = () => { clearTimeout(timer); done(null) }
+    video.onloadedmetadata = () => {
+      video.currentTime = Math.min(1, (video.duration || 0) / 10)
+    }
+    video.onseeked = () => {
+      // Wait until the frame at that point is actually decoded — drawing
+      // straight away can give a black picture.
+      // (The frame callback may never fire for a video that isn't on screen,
+      // so a short timer backs it up — whichever comes first wins.)
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => capture())
+      setTimeout(capture, 400)
+    }
+    let captured = false
+    const capture = () => {
+      if (captured) return
+      captured = true
+      try {
+        const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(video.videoWidth * scale)
+        canvas.height = Math.round(video.videoHeight * scale)
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+        canvas.toBlob((blob) => { clearTimeout(timer); done(blob) }, 'image/jpeg', quality)
+      } catch {
+        clearTimeout(timer); done(null)
+      }
+    }
+    video.src = url
+  })
 }

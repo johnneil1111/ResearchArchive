@@ -66,6 +66,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
         <div className="drag-handle" {...listeners} {...attributes} aria-label="Drag to reposition">⠿</div>
       )}
 
+      {item.file_type === 'video' && (thumbUrl || inView) && <div className="video-badge" aria-hidden="true">▶ Video</div>}
       {thumbUrl ? (
         <img
           className="item-thumb"
@@ -86,13 +87,19 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
           </div>
         </div>
       ) : (
-        <div className="item-thumb-placeholder" onClick={(e) => { e.stopPropagation(); cardClick() }}>
+        <div className="item-thumb-placeholder" onClick={(e) => { e.stopPropagation(); item.file_type === 'video' && !selectMode ? onImageClick(item, null) : cardClick() }}>
           {inView ? (item.file_type || 'file') : ''}
         </div>
       )}
       <div className="item-body" onClick={cardClick}>
-        <p className="item-title">{item.title || 'Untitled item'}</p>
-        {item.subject && <p style={{ fontSize: 13.5, color: '#52544B', margin: '0 0 5px' }}>{item.subject}</p>}
+        {item.subject ? (
+          <>
+            <p className="item-title">{item.subject}</p>
+            {item.title && <p style={{ fontSize: 13.5, color: '#52544B', margin: '0 0 5px' }}>{item.title}</p>}
+          </>
+        ) : (
+          <p className="item-title">{item.title || 'Untitled item'}</p>
+        )}
         <div className="item-meta-row">
           <span className={`version-badge ${item.version_type}`}>{item.version_type}</span>
           {item.image_quality && <span className={`quality-badge quality-${item.image_quality}`}>{item.image_quality}</span>}

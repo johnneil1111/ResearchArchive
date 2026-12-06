@@ -300,6 +300,11 @@ export default function ItemModal({
           <img src={previewUrl} alt="" style={{ width: '100%', borderRadius: 6, marginBottom: 16, maxHeight: 260, objectFit: 'contain', background: '#D8D2C2' }} />
         )}
 
+        {previewUrl && item.file_type === 'video' && (
+          <video src={previewUrl} controls playsInline preload="metadata"
+            style={{ width: '100%', borderRadius: 6, marginBottom: 10, maxHeight: 300, background: '#000' }} />
+        )}
+
         {previewUrl && item.file_type !== 'image' && (
           <div style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -361,14 +366,14 @@ export default function ItemModal({
         )}
 
         <div className="field">
-          <label>Title</label>
-          <input value={title} onChange={e => setTitle(e.target.value)} />
+          <label>Subject</label>
+          <input value={subject} onChange={e => setSubject(e.target.value)} style={{ fontWeight: 600 }} />
         </div>
 
         <div className="field-row">
           <div className="field">
-            <label>Subject</label>
-            <input value={subject} onChange={e => setSubject(e.target.value)} />
+            <label>Title</label>
+            <input value={title} onChange={e => setTitle(e.target.value)} />
           </div>
           <div className="field">
             <label>Location</label>
