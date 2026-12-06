@@ -51,7 +51,23 @@ export async function fetchBiographies() {
     .order('sort_name', { ascending: true, nullsFirst: false })
     .order('name', { ascending: true })
   if (error) throw error
-  return data || []
+
+  // Which projects each person appears in through their linked archive
+  // items — so filtering by project also finds people whose "main project"
+  // isn't set but who are linked to items there.
+  const [{ data: links }, { data: items }] = await Promise.all([
+    db.from('biography_items').select('biography_id, item_id'),
+    db.from('items').select('id, project_id'),
+  ])
+  const itemProject = new Map((items || []).map(i => [i.id, i.project_id]))
+  const linkedProjects = new Map()
+  for (const l of links || []) {
+    const pid = itemProject.get(l.item_id)
+    if (!pid) continue
+    if (!linkedProjects.has(l.biography_id)) linkedProjects.set(l.biography_id, new Set())
+    linkedProjects.get(l.biography_id).add(pid)
+  }
+  return (data || []).map(b => ({ ...b, linked_project_ids: [...(linkedProjects.get(b.id) || [])] }))
 }
 
 export async function uploadBiographyFiles({ ownerId, biographyId, files, startOrder = 0 }) {

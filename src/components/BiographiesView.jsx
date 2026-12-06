@@ -57,13 +57,30 @@ function BiographyCard({ bio, onClick }) {
   )
 }
 
-export default function BiographiesView({ biographies, loading, error, onOpen, onNew }) {
+const BIO_PROJECT_KEY = 'research-archive:biographies-project'
+
+export default function BiographiesView({ biographies, projects = [], loading, error, onOpen, onNew }) {
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState('name') // name | birth | updated
+  // '' = all projects, 'none' = people with no project at all, otherwise a project id.
+  // Remembered on this device, like the last project viewed.
+  const [projectFilter, setProjectFilterState] = useState(() => {
+    try { return localStorage.getItem(BIO_PROJECT_KEY) || '' } catch { return '' }
+  })
+  function setProjectFilter(v) {
+    setProjectFilterState(v)
+    try { localStorage.setItem(BIO_PROJECT_KEY, v) } catch { /* ignore */ }
+  }
+  const inProject = (b, pid) => b.project_id === pid || (b.linked_project_ids || []).includes(pid)
 
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase()
     let list = biographies
+    if (projectFilter === 'none') {
+      list = list.filter(b => !b.project_id && !(b.linked_project_ids || []).length)
+    } else if (projectFilter && projects.some(p => p.id === projectFilter)) {
+      list = list.filter(b => inProject(b, projectFilter))
+    }
     if (q) {
       list = list.filter(b =>
         [b.name, b.also_known_as, b.place_of_birth, b.place_of_death, b.notes, ...(b.tags || []),
@@ -78,7 +95,7 @@ export default function BiographiesView({ biographies, loading, error, onOpen, o
       if (sort === 'updated') return a.updated_at < b.updated_at ? 1 : -1
       return nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0
     })
-  }, [biographies, filter, sort])
+  }, [biographies, filter, sort, projectFilter, projects])
 
   return (
     <>
@@ -99,6 +116,16 @@ export default function BiographiesView({ biographies, loading, error, onOpen, o
           placeholder="Filter by name, place, address, notes…"
           style={{ flex: 1, minWidth: 220, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }}
         />
+        <select value={projectFilter} onChange={e => setProjectFilter(e.target.value)}
+          title="Shows people whose main project is this one, or who are linked to items in it"
+          style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13, maxWidth: '100%' }}>
+          <option value="">All projects</option>
+          {projects.map(p => {
+            const n = biographies.filter(b => inProject(b, p.id)).length
+            return <option key={p.id} value={p.id}>{p.name} ({n})</option>
+          })}
+          <option value="none">Not in any project</option>
+        </select>
         <select value={sort} onChange={e => setSort(e.target.value)}
           style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }}>
           <option value="name">Sort: name A–Z</option>
@@ -112,7 +139,7 @@ export default function BiographiesView({ biographies, loading, error, onOpen, o
         <p className="mono" style={{ fontSize: 12.5 }}>Loading…</p>
       ) : shown.length === 0 ? (
         <div className="empty-state">
-          {biographies.length === 0 ? 'No biographies yet — add your first person.' : 'No biographies match that filter.'}
+          {biographies.length === 0 ? 'No biographies yet — add your first person.' : 'No biographies match these filters.'}
         </div>
       ) : (
         <div className="board">

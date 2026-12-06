@@ -629,6 +629,7 @@ export default function App() {
         ) : showBiographies ? (
           <BiographiesView
             biographies={biographies}
+            projects={projects}
             loading={bioLoading && biographies.length === 0}
             error={bioError}
             onOpen={openBiography}
