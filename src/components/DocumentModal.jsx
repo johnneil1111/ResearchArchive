@@ -1,0 +1,167 @@
+import { useState } from 'react'
+import '../documents.css'
+import { db } from '../lib/db'
+import {
+  DOC_TYPES, formatSize, openDocument, downloadDocument, getDocumentText,
+} from '../lib/documents'
+
+export default function DocumentModal({ document: doc, projects, onClose, onChanged }) {
+  const [subject, setSubject] = useState(doc.subject || '')
+  const [title, setTitle] = useState(doc.title || '')
+  const [author, setAuthor] = useState(doc.author || '')
+  const [docType, setDocType] = useState(doc.doc_type || '')
+  const [datePrecise, setDatePrecise] = useState(doc.date_precise || '')
+  const [year, setYear] = useState(doc.date_estimated_year || '')
+  const [location, setLocation] = useState(doc.location || '')
+  const [projectIds, setProjectIds] = useState(doc.project_ids || [])
+  const [tags, setTags] = useState((doc.tags || []).join(', '))
+  const [notes, setNotes] = useState(doc.notes || '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [preview, setPreview] = useState(null) // null | 'loading' | text
+
+  const typeOptions = [...new Set([...DOC_TYPES, doc.doc_type].filter(Boolean))]
+
+  function toggleProject(id) {
+    setProjectIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  }
+
+  async function save() {
+    setSaving(true)
+    setError('')
+    const { error: err } = await db.from('documents').update({
+      subject: subject.trim() || null,
+      title: title.trim() || null,
+      author: author.trim() || null,
+      doc_type: docType || null,
+      date_precise: datePrecise || null,
+      date_estimated_year: year ? parseInt(year, 10) : null,
+      location: location.trim() || null,
+      project_ids: projectIds,
+      tags: tags.split(',').map(t => t.trim()).filter(Boolean),
+      notes: notes || null,
+    }).eq('id', doc.id)
+    setSaving(false)
+    if (err) { setError(err.message); return }
+    onChanged?.()
+    onClose()
+  }
+
+  async function remove() {
+    if (!confirm(`Delete “${doc.subject || doc.title}” from the library? The file goes to your OneDrive recycle bin.`)) return
+    await db.from('documents').delete().eq('id', doc.id)
+    onChanged?.()
+    onClose()
+  }
+
+  async function showPreview() {
+    setPreview('loading')
+    try { setPreview((await getDocumentText(doc)) || '') } catch { setPreview('') }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 680 }}>
+        <h3 className="serif">Document details</h3>
+
+        <div className="doc-file-box">
+          <span className={`doc-badge doc-badge-${doc.file_type}`}>{doc.file_type === 'pdf' ? 'PDF' : 'W'}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13, wordBreak: 'break-word' }}>{doc.original_filename}</div>
+            <div style={{ fontSize: 12, color: 'var(--slate)' }}>
+              {[formatSize(doc.file_size), doc.page_count ? `${doc.page_count} pages` : null,
+                doc.text_chars ? `${doc.text_chars >= 1000 ? `${Math.round(doc.text_chars / 1000).toLocaleString()}k` : doc.text_chars} characters of searchable text` : 'no searchable text',
+                doc.created_at ? `added ${doc.created_at.slice(0, 10)}` : null].filter(Boolean).join(' · ')}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button className="btn" onClick={() => openDocument(doc)}>Open</button>
+            <button className="btn btn-outline" onClick={() => downloadDocument(doc)}>Download</button>
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Subject</label>
+          <input value={subject} onChange={e => setSubject(e.target.value)} style={{ fontWeight: 600 }} />
+        </div>
+        <div className="field-row">
+          <div className="field">
+            <label>Title</label>
+            <input value={title} onChange={e => setTitle(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Author</label>
+            <input value={author} onChange={e => setAuthor(e.target.value)} />
+          </div>
+        </div>
+        <div className="field-row">
+          <div className="field">
+            <label>Document type</label>
+            <select value={docType} onChange={e => setDocType(e.target.value)}>
+              <option value="">—</option>
+              {typeOptions.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label>Location</label>
+            <input value={location} onChange={e => setLocation(e.target.value)} />
+          </div>
+        </div>
+        <div className="field-row">
+          <div className="field">
+            <label>Precise date</label>
+            <input type="date" value={datePrecise} onChange={e => { setDatePrecise(e.target.value); if (e.target.value) setYear('') }} />
+          </div>
+          <div className="field">
+            <label>Estimated year (if date unknown)</label>
+            <input type="number" value={year} onChange={e => { setYear(e.target.value); if (e.target.value) setDatePrecise('') }} />
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Projects</label>
+          <div className="doc-project-picks">
+            {projects.map(p => (
+              <label key={p.id} className="doc-project-pick">
+                <input type="checkbox" checked={projectIds.includes(p.id)} onChange={() => toggleProject(p.id)} />
+                {p.name}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Tags (comma separated)</label>
+          <input value={tags} onChange={e => setTags(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Notes</label>
+          <textarea value={notes} onChange={e => setNotes(e.target.value)} style={{ minHeight: 110 }} />
+        </div>
+
+        {doc.text_path && (
+          <div className="field">
+            <label>Text</label>
+            {preview === null ? (
+              <div><button className="btn btn-outline" style={{ fontSize: 12, padding: '6px 10px' }} onClick={showPreview}>Show extracted text</button></div>
+            ) : preview === 'loading' ? (
+              <p className="mono" style={{ fontSize: 12 }}>Loading…</p>
+            ) : (
+              <div className="doc-text-preview">{preview.slice(0, 20000) || 'No text.'}{preview.length > 20000 ? '\n\n… (first 20,000 characters shown — open the document for the rest)' : ''}</div>
+            )}
+          </div>
+        )}
+
+        {error && <div className="login-error">{error}</div>}
+
+        <div className="modal-actions">
+          <button className="btn btn-outline" style={{ color: 'var(--rust)', borderColor: 'var(--rust)' }} onClick={remove}>Delete document</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-outline" onClick={onClose}>Cancel</button>
+            <button className="btn" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

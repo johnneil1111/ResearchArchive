@@ -22,6 +22,10 @@ import ImageEditor from './components/ImageEditor'
 import BiographiesView from './components/BiographiesView'
 import BiographyModal from './components/BiographyModal'
 import { fetchBiographies, safeSearchTerm, lifeSpanShort } from './lib/biographies'
+import DocumentLibraryView from './components/DocumentLibraryView'
+import DocumentUploadModal from './components/DocumentUploadModal'
+import DocumentModal from './components/DocumentModal'
+import { searchTerms, metadataText } from './lib/documents'
 import { printHandlist } from './lib/printExport'
 import { exportFigureList } from './lib/docxExport'
 import { cacheGet, cacheSet } from './lib/offlineCache'
@@ -87,6 +91,14 @@ export default function App() {
   const [showBioModal, setShowBioModal] = useState(false)
   const [editingBiography, setEditingBiography] = useState(null) // null = new
   const [peopleResults, setPeopleResults] = useState([])
+
+  // ---- document library ----
+  const [showLibrary, setShowLibrary] = useState(false)
+  const [documents, setDocuments] = useState([])
+  const [libraryFocusProject, setLibraryFocusProject] = useState(null)
+  const [showDocUpload, setShowDocUpload] = useState(false)
+  const [editingDocument, setEditingDocument] = useState(null)
+  const [docResults, setDocResults] = useState([])
 
   // ---- auth ----
   useEffect(() => {
@@ -159,8 +171,13 @@ export default function App() {
     setBioLoading(false)
   }, [])
 
+  const loadDocuments = useCallback(async () => {
+    const { data } = await db.from('documents').select('*').order('created_at', { ascending: false })
+    setDocuments(data || [])
+  }, [])
+
   useEffect(() => {
-    if (session) { loadProjects(session.user.id); loadCounts(); loadBiographies() }
+    if (session) { loadProjects(session.user.id); loadCounts(); loadBiographies(); loadDocuments() }
   }, [session])
 
   // Pick up changes made on the other device: check OneDrive whenever the
@@ -169,7 +186,7 @@ export default function App() {
   const reloadRef = useRef(() => {})
   reloadRef.current = () => {
     if (!session) return
-    loadProjects(session.user.id); loadCounts(); loadBiographies()
+    loadProjects(session.user.id); loadCounts(); loadBiographies(); loadDocuments()
     if (activeProjectId) { loadFolders(activeProjectId); loadItems(activeProjectId); loadSavedViews(activeProjectId) }
   }
   useEffect(() => {
@@ -191,7 +208,14 @@ export default function App() {
 
   async function runSearch(value) {
     const q = value === undefined ? searchValue : value
-    if (!q || !q.trim()) { setSearchResults(null); setPeopleResults([]); return }
+    if (!q || !q.trim()) { setSearchResults(null); setPeopleResults([]); setDocResults([]); return }
+    // Documents are matched on their details here; searching inside their
+    // text is done from the Document Library itself.
+    const docTerms = searchTerms(q)
+    setDocResults(documents.filter(d => {
+      const meta = metadataText(d, projectNames)
+      return docTerms.every(t => meta.includes(t))
+    }).slice(0, 30))
     const term = safeSearchTerm(q)
     const [itemRes, peopleRes] = await Promise.all([
       db
@@ -509,17 +533,34 @@ export default function App() {
     setShowBioModal(true)
   }
 
+  function clearSearch() {
+    if (searchResults !== null) { setSearchValue(''); setSearchResults(null); setPeopleResults([]); setDocResults([]) }
+  }
+
   function handleSelectProject(id) {
     setShowBiographies(false)
-    if (searchResults !== null) { setSearchValue(''); setSearchResults(null); setPeopleResults([]) }
+    setShowLibrary(false)
+    clearSearch()
     setActiveProjectId(id)
   }
 
   function handleOpenBiographies() {
     setShowBiographies(true)
-    if (searchResults !== null) { setSearchValue(''); setSearchResults(null); setPeopleResults([]) }
+    setShowLibrary(false)
+    clearSearch()
     loadBiographies()
   }
+
+  // projectId: open the library filtered to that project (from a project's "Documents" button).
+  function handleOpenLibrary(projectId = null) {
+    setShowLibrary(true)
+    setShowBiographies(false)
+    setLibraryFocusProject(projectId)
+    clearSearch()
+    loadDocuments()
+  }
+
+  const projectDocCount = activeProjectId ? documents.filter(d => (d.project_ids || []).includes(activeProjectId)).length : 0
 
   function handleSelectSubject(subject) {
     setShowSubjectIndex(false)
@@ -532,7 +573,7 @@ export default function App() {
       <div className="mobile-bar">
         <button className="mobile-menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">☰</button>
         <span className="mobile-bar-title serif">
-          {searchResults !== null ? 'Search' : showBiographies ? 'Biographies' : (activeProject?.name || 'Archive')}
+          {searchResults !== null ? 'Search' : showLibrary ? 'Document library' : showBiographies ? 'Biographies' : (activeProject?.name || 'Archive')}
         </span>
       </div>
       {menuOpen && <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />}
@@ -560,9 +601,12 @@ export default function App() {
         onOpenStats={() => setShowStats(true)}
         onOpenSubjectIndex={() => setShowSubjectIndex(true)}
         onOpenThumbnailBackfill={() => setShowThumbnailBackfill(true)}
-        showingBiographies={showBiographies && searchResults === null}
+        showingBiographies={showBiographies && !showLibrary && searchResults === null}
         onOpenBiographies={handleOpenBiographies}
         biographyCount={biographies.length}
+        showingLibrary={showLibrary && searchResults === null}
+        onOpenLibrary={() => handleOpenLibrary(null)}
+        documentCount={documents.length}
       />
       </div>
 
@@ -591,10 +635,22 @@ export default function App() {
               <div>
                 <h2 className="serif">Search results</h2>
                 <p>
-                  {searchResults.length} item(s){peopleResults.length > 0 ? ` and ${peopleResults.length} person/people` : ''} matching “{searchValue}”
+                  {searchResults.length} item(s){peopleResults.length > 0 ? `, ${peopleResults.length} person/people` : ''}{docResults.length > 0 ? `, ${docResults.length} document(s)` : ''} matching “{searchValue}”
                 </p>
               </div>
             </div>
+            {docResults.length > 0 && (
+              <div style={{ marginBottom: 22 }}>
+                <div className="sidebar-section-label">Documents</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {docResults.map(d => (
+                    <button key={d.id} className="folder-chip" onClick={() => setEditingDocument(d)}>
+                      {d.file_type === 'pdf' ? 'PDF' : 'W'} · {d.subject || d.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {peopleResults.length > 0 && (
               <div style={{ marginBottom: 22 }}>
                 <div className="sidebar-section-label">People</div>
@@ -626,6 +682,15 @@ export default function App() {
               </div>
             )}
           </>
+        ) : showLibrary ? (
+          <DocumentLibraryView
+            documents={documents}
+            projects={projects}
+            projectNames={projectNames}
+            focusProjectId={libraryFocusProject}
+            onOpen={setEditingDocument}
+            onAdd={() => setShowDocUpload(true)}
+          />
         ) : showBiographies ? (
           <BiographiesView
             biographies={biographies}
@@ -646,6 +711,10 @@ export default function App() {
               </div>
               <div className="header-actions">
                 <button className="btn btn-outline" onClick={() => { setEditingProject(activeProject); setShowProjectModal(true) }}>Edit project</button>
+                <button className="btn btn-outline" onClick={() => handleOpenLibrary(activeProjectId)}
+                  title="Documents in the library linked to this project">
+                  Documents{projectDocCount ? ` (${projectDocCount})` : ''}
+                </button>
                 <button
                   className="btn btn-outline"
                   onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
@@ -771,6 +840,26 @@ export default function App() {
           biographies={biographies}
           onOpenBiography={(b) => { setEditingItem(null); openBiography(b) }}
           onBiographiesChanged={loadBiographies}
+        />
+      )}
+
+      {showDocUpload && (
+        <DocumentUploadModal
+          ownerId={ownerId}
+          projects={projects}
+          defaultProjectId={libraryFocusProject}
+          onClose={() => setShowDocUpload(false)}
+          onDone={loadDocuments}
+        />
+      )}
+
+      {editingDocument && (
+        <DocumentModal
+          key={editingDocument.id}
+          document={editingDocument}
+          projects={projects}
+          onClose={() => setEditingDocument(null)}
+          onChanged={loadDocuments}
         />
       )}
 

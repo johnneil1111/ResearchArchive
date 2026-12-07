@@ -7,6 +7,7 @@ export default function Sidebar({
   projects, activeProjectId, onSelectProject, onNewProject, onSignOut, itemCounts,
   searchValue, onSearchChange, onSearchSubmit, onOpenOneDriveExport, onOpenStats, onOpenSubjectIndex, onOpenThumbnailBackfill,
   showingBiographies, onOpenBiographies, biographyCount, onOpenImport, accountName,
+  showingLibrary, onOpenLibrary, documentCount,
 }) {
   const [showOtherProjects, setShowOtherProjects] = useState(false)
   const total = Object.values(itemCounts).reduce((a, b) => a + b, 0)
@@ -38,7 +39,7 @@ export default function Sidebar({
         <input
           value={searchValue}
           onChange={e => onSearchChange(e.target.value)}
-          placeholder="Search items and people…"
+          placeholder="Search items, people, documents…"
           style={{
             width: '100%', padding: '8px 10px', borderRadius: 6,
             border: '1px solid #D8D2C2', background: '#FBF9F3', fontSize: 13,
@@ -60,6 +61,13 @@ export default function Sidebar({
           <span>Biographies</span>
           <span className="count">{biographyCount || 0}</span>
         </li>
+        <li
+          className={`project-item ${showingLibrary ? 'active' : ''}`}
+          onClick={onOpenLibrary}
+        >
+          <span>Document library</span>
+          <span className="count">{documentCount || 0}</span>
+        </li>
       </ul>
 
       <hr className="sidebar-divider" />
@@ -69,7 +77,7 @@ export default function Sidebar({
         {visibleProjects.map(p => (
           <li
             key={p.id}
-            className={`project-item ${!showingBiographies && p.id === activeProjectId ? 'active' : ''}`}
+            className={`project-item ${!showingBiographies && !showingLibrary && p.id === activeProjectId ? 'active' : ''}`}
             onClick={() => onSelectProject(p.id)}
           >
             <span>{p.name}</span>

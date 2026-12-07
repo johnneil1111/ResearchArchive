@@ -15,7 +15,7 @@ import { readArchive, writeArchive, archiveETag, deleteStoredFile } from './oned
 // losing the connection before a save finishes doesn't lose them; they're
 // saved next time the app opens.
 
-export const TABLES = ['projects', 'folders', 'items', 'saved_views', 'biographies', 'biography_files', 'biography_items']
+export const TABLES = ['projects', 'folders', 'items', 'saved_views', 'biographies', 'biography_files', 'biography_items', 'documents']
 
 const DEFAULTS = {
   projects: () => ({ description: null, date_start: null, date_end: null, metadata: {}, sort_order: 0 }),
@@ -36,9 +36,14 @@ const DEFAULTS = {
   }),
   biography_files: () => ({ file_type: null, original_filename: null, caption: null, sort_order: 0 }),
   biography_items: () => ({}),
+  documents: () => ({
+    title: null, subject: null, author: null, doc_type: null, date_precise: null, date_estimated_year: null,
+    location: null, project_ids: [], tags: [], notes: null, file_path: null, file_type: null,
+    original_filename: null, file_size: null, page_count: null, file_hash: null, text_path: null, text_chars: null,
+  }),
 }
 
-const HAS_UPDATED_AT = new Set(['projects', 'folders', 'items', 'biographies'])
+const HAS_UPDATED_AT = new Set(['projects', 'folders', 'items', 'biographies', 'documents'])
 // biography_items has no id of its own — its key is the pair.
 export const rowKey = (table, row) => table === 'biography_items' ? `${row.biography_id}|${row.item_id}` : row.id
 
@@ -202,6 +207,9 @@ function deleteWithCascade(table, keys) {
       ? { ...i, project_id: has(i.project_id) ? null : i.project_id, folder_id: folderIds.has(i.folder_id) ? null : i.folder_id }
       : i)
     T.biographies = T.biographies.map(b => has(b.project_id) ? { ...b, project_id: null } : b)
+    // Documents stay in the library; they're just no longer linked to the deleted project.
+    T.documents = T.documents.map(d => (d.project_ids || []).some(has)
+      ? { ...d, project_ids: d.project_ids.filter(id => !has(id)) } : d)
   }
   if (table === 'folders') {
     T.items = T.items.map(i => has(i.folder_id) ? { ...i, folder_id: null } : i)
@@ -253,6 +261,14 @@ export function deleteRows(table, keys) {
     for (const i of doomed) {
       if (i.file_path) deleteStoredFile(i.file_path).catch(() => {})
       if (i.thumbnail_path && i.thumbnail_path !== i.file_path) deleteStoredFile(i.thumbnail_path).catch(() => {})
+    }
+  }
+  // A document's file and its extracted text go to the OneDrive recycle bin too.
+  if (table === 'documents') {
+    const doomed = state.tables.documents.filter(d => keys.includes(d.id))
+    for (const d of doomed) {
+      if (d.file_path) deleteStoredFile(d.file_path).catch(() => {})
+      if (d.text_path) deleteStoredFile(d.text_path).catch(() => {})
     }
   }
   record({ type: 'delete', table, keys })

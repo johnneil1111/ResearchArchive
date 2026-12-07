@@ -56,7 +56,7 @@ const itemUrl = (path) => `/me/drive/root:/${encodePath(path)}:`
 export async function getItem(path) {
   try {
     // The download address must be asked for explicitly — it isn't always included otherwise.
-    return await graph(`${itemUrl(path)}?select=id,name,size,eTag,file,folder,@microsoft.graph.downloadUrl`)
+    return await graph(`${itemUrl(path)}?select=id,name,size,eTag,file,folder,webUrl,@microsoft.graph.downloadUrl`)
   } catch (e) {
     if (e.status === 404) return null
     throw e
@@ -203,6 +203,24 @@ export function getThumbnailUrl(storagePath) {
     } catch { /* thumbnail not ready yet (it can take a moment after upload) */ }
     return getFileUrl(storagePath)
   })
+}
+
+/**
+ * The file's own page in OneDrive: Word documents open in Word for the web,
+ * PDFs in OneDrive's viewer — works on PC, iPad and phone without downloading
+ * the whole file first.
+ */
+export async function getWebUrl(storagePath) {
+  const meta = await getItem(filePath(storagePath))
+  return meta?.webUrl || null
+}
+
+/** Reads a small stored text file (e.g. a document's extracted text). */
+export async function readStoredText(storagePath) {
+  const meta = await getItem(filePath(storagePath))
+  if (!meta) return null
+  const res = await downloadFromItem(meta)
+  return res.text()
 }
 
 /** A view-only link anyone can open, for sharing a single file. */
