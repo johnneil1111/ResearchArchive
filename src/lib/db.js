@@ -25,6 +25,14 @@ const RELATIONS = {
     items: { kind: 'one', fk: 'item_id' },
     biographies: { kind: 'one', fk: 'biography_id' },
   },
+  locations: {
+    location_files: { kind: 'many', fk: 'location_id' },
+    location_items: { kind: 'many', fk: 'location_id' },
+  },
+  location_items: {
+    items: { kind: 'one', fk: 'item_id' },
+    locations: { kind: 'one', fk: 'location_id' },
+  },
 }
 
 function clone(v) { return v === null || typeof v !== 'object' ? v : JSON.parse(JSON.stringify(v)) }
