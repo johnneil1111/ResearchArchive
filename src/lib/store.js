@@ -15,7 +15,7 @@ import { readArchive, writeArchive, archiveETag, deleteStoredFile } from './oned
 // losing the connection before a save finishes doesn't lose them; they're
 // saved next time the app opens.
 
-export const TABLES = ['projects', 'folders', 'items', 'saved_views', 'biographies', 'biography_files', 'biography_items', 'documents']
+export const TABLES = ['projects', 'folders', 'items', 'saved_views', 'biographies', 'biography_files', 'biography_items', 'documents', 'locations', 'location_files', 'location_items']
 
 const DEFAULTS = {
   projects: () => ({ description: null, date_start: null, date_end: null, metadata: {}, sort_order: 0 }),
@@ -36,6 +36,12 @@ const DEFAULTS = {
   }),
   biography_files: () => ({ file_type: null, original_filename: null, caption: null, sort_order: 0 }),
   biography_items: () => ({}),
+  locations: () => ({
+    also_known_as: null, sort_name: null, address: null, area: null, place_type: null, status: null,
+    date_opened: null, date_closed: null, notes: null, tags: [], portrait_file_id: null, project_id: null, sort_order: null,
+  }),
+  location_files: () => ({ file_type: null, original_filename: null, caption: null, sort_order: 0 }),
+  location_items: () => ({}),
   documents: () => ({
     title: null, subject: null, author: null, doc_type: null, date_precise: null, date_estimated_year: null,
     location: null, project_ids: [], tags: [], notes: null, file_path: null, file_type: null,
@@ -43,9 +49,12 @@ const DEFAULTS = {
   }),
 }
 
-const HAS_UPDATED_AT = new Set(['projects', 'folders', 'items', 'biographies', 'documents'])
+const HAS_UPDATED_AT = new Set(['projects', 'folders', 'items', 'biographies', 'documents', 'locations'])
 // biography_items has no id of its own — its key is the pair.
-export const rowKey = (table, row) => table === 'biography_items' ? `${row.biography_id}|${row.item_id}` : row.id
+export const rowKey = (table, row) =>
+  table === 'biography_items' ? `${row.biography_id}|${row.item_id}`
+  : table === 'location_items' ? `${row.location_id}|${row.item_id}`
+  : row.id
 
 function emptyTables() {
   return Object.fromEntries(TABLES.map(t => [t, []]))
@@ -207,6 +216,7 @@ function deleteWithCascade(table, keys) {
       ? { ...i, project_id: has(i.project_id) ? null : i.project_id, folder_id: folderIds.has(i.folder_id) ? null : i.folder_id }
       : i)
     T.biographies = T.biographies.map(b => has(b.project_id) ? { ...b, project_id: null } : b)
+    T.locations = T.locations.map(l => has(l.project_id) ? { ...l, project_id: null } : l)
     // Documents stay in the library; they're just no longer linked to the deleted project.
     T.documents = T.documents.map(d => (d.project_ids || []).some(has)
       ? { ...d, project_ids: d.project_ids.filter(id => !has(id)) } : d)
@@ -219,10 +229,15 @@ function deleteWithCascade(table, keys) {
     T.items = T.items.map(i => (i.linked_image_ids || []).some(has)
       ? { ...i, linked_image_ids: i.linked_image_ids.filter(id => !has(id)) } : i)
     T.biography_items = T.biography_items.filter(l => !has(l.item_id))
+    T.location_items = T.location_items.filter(l => !has(l.item_id))
   }
   if (table === 'biographies') {
     T.biography_files = T.biography_files.filter(f => !has(f.biography_id))
     T.biography_items = T.biography_items.filter(l => !has(l.biography_id))
+  }
+  if (table === 'locations') {
+    T.location_files = T.location_files.filter(f => !has(f.location_id))
+    T.location_items = T.location_items.filter(l => !has(l.location_id))
   }
 }
 
@@ -236,7 +251,7 @@ function record(op) {
 export function insertRows(table, rows, ownerId) {
   const created = rows.map(r => {
     const row = { ...DEFAULTS[table](), ...r }
-    if (table !== 'biography_items' && !row.id) row.id = crypto.randomUUID()
+    if (table !== 'biography_items' && table !== 'location_items' && !row.id) row.id = crypto.randomUUID()
     if (ownerId && !row.owner_id) row.owner_id = ownerId
     row.created_at = row.created_at || nowIso()
     if (HAS_UPDATED_AT.has(table)) row.updated_at = row.updated_at || row.created_at

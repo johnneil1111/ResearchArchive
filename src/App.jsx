@@ -21,6 +21,9 @@ import ShareModal from './components/ShareModal'
 import ImageEditor from './components/ImageEditor'
 import BiographiesView from './components/BiographiesView'
 import BiographyModal from './components/BiographyModal'
+import LocationsView from './components/LocationsView'
+import LocationModal from './components/LocationModal'
+import { fetchLocations } from './lib/locations'
 import { fetchBiographies, safeSearchTerm, lifeSpanShort } from './lib/biographies'
 import DocumentLibraryView from './components/DocumentLibraryView'
 import DocumentUploadModal from './components/DocumentUploadModal'
@@ -91,6 +94,14 @@ export default function App() {
   const [showBioModal, setShowBioModal] = useState(false)
   const [editingBiography, setEditingBiography] = useState(null) // null = new
   const [peopleResults, setPeopleResults] = useState([])
+
+  // ---- locations ----
+  const [showLocations, setShowLocations] = useState(false)
+  const [locations, setLocations] = useState([])
+  const [locLoading, setLocLoading] = useState(false)
+  const [locError, setLocError] = useState('')
+  const [showLocModal, setShowLocModal] = useState(false)
+  const [editingLocation, setEditingLocation] = useState(null) // null = new
 
   // ---- document library ----
   const [showLibrary, setShowLibrary] = useState(false)
@@ -171,13 +182,24 @@ export default function App() {
     setBioLoading(false)
   }, [])
 
+  const loadLocations = useCallback(async () => {
+    setLocLoading(true)
+    try {
+      setLocations(await fetchLocations())
+      setLocError('')
+    } catch (e) {
+      setLocError(`Couldn't load locations (${e.message}).`)
+    }
+    setLocLoading(false)
+  }, [])
+
   const loadDocuments = useCallback(async () => {
     const { data } = await db.from('documents').select('*').order('created_at', { ascending: false })
     setDocuments(data || [])
   }, [])
 
   useEffect(() => {
-    if (session) { loadProjects(session.user.id); loadCounts(); loadBiographies(); loadDocuments() }
+    if (session) { loadProjects(session.user.id); loadCounts(); loadBiographies(); loadLocations(); loadDocuments() }
   }, [session])
 
   // Pick up changes made on the other device: check OneDrive whenever the
@@ -186,7 +208,7 @@ export default function App() {
   const reloadRef = useRef(() => {})
   reloadRef.current = () => {
     if (!session) return
-    loadProjects(session.user.id); loadCounts(); loadBiographies(); loadDocuments()
+    loadProjects(session.user.id); loadCounts(); loadBiographies(); loadLocations(); loadDocuments()
     if (activeProjectId) { loadFolders(activeProjectId); loadItems(activeProjectId); loadSavedViews(activeProjectId) }
   }
   useEffect(() => {
@@ -533,12 +555,18 @@ export default function App() {
     setShowBioModal(true)
   }
 
+  function openLocation(loc) {
+    setEditingLocation(loc)
+    setShowLocModal(true)
+  }
+
   function clearSearch() {
     if (searchResults !== null) { setSearchValue(''); setSearchResults(null); setPeopleResults([]); setDocResults([]) }
   }
 
   function handleSelectProject(id) {
     setShowBiographies(false)
+    setShowLocations(false)
     setShowLibrary(false)
     clearSearch()
     setActiveProjectId(id)
@@ -546,15 +574,25 @@ export default function App() {
 
   function handleOpenBiographies() {
     setShowBiographies(true)
+    setShowLocations(false)
     setShowLibrary(false)
     clearSearch()
     loadBiographies()
+  }
+
+  function handleOpenLocations() {
+    setShowLocations(true)
+    setShowBiographies(false)
+    setShowLibrary(false)
+    clearSearch()
+    loadLocations()
   }
 
   // projectId: open the library filtered to that project (from a project's "Documents" button).
   function handleOpenLibrary(projectId = null) {
     setShowLibrary(true)
     setShowBiographies(false)
+    setShowLocations(false)
     setLibraryFocusProject(projectId)
     clearSearch()
     loadDocuments()
@@ -573,7 +611,7 @@ export default function App() {
       <div className="mobile-bar">
         <button className="mobile-menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">☰</button>
         <span className="mobile-bar-title serif">
-          {searchResults !== null ? 'Search' : showLibrary ? 'Document library' : showBiographies ? 'Biographies' : (activeProject?.name || 'Archive')}
+          {searchResults !== null ? 'Search' : showLibrary ? 'Document library' : showBiographies ? 'Biographies' : showLocations ? 'Locations' : (activeProject?.name || 'Archive')}
         </span>
       </div>
       {menuOpen && <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />}
@@ -604,6 +642,9 @@ export default function App() {
         showingBiographies={showBiographies && !showLibrary && searchResults === null}
         onOpenBiographies={handleOpenBiographies}
         biographyCount={biographies.length}
+        showingLocations={showLocations && !showLibrary && searchResults === null}
+        onOpenLocations={handleOpenLocations}
+        locationCount={locations.length}
         showingLibrary={showLibrary && searchResults === null}
         onOpenLibrary={() => handleOpenLibrary(null)}
         documentCount={documents.length}
@@ -699,6 +740,15 @@ export default function App() {
             error={bioError}
             onOpen={openBiography}
             onNew={() => openBiography(null)}
+          />
+        ) : showLocations ? (
+          <LocationsView
+            locations={locations}
+            projects={projects}
+            loading={locLoading && locations.length === 0}
+            error={locError}
+            onOpen={openLocation}
+            onNew={() => openLocation(null)}
           />
         ) : activeProject ? (
           <>
@@ -873,6 +923,20 @@ export default function App() {
           onClose={() => { setShowBioModal(false); setEditingBiography(null) }}
           onChanged={loadBiographies}
           onOpenItem={(it) => { setShowBioModal(false); setEditingBiography(null); openItemAnywhere(it) }}
+        />
+      )}
+
+      {showLocModal && (
+        <LocationModal
+          key={editingLocation?.id || 'new'}
+          location={editingLocation}
+          areas={[...new Set(locations.map(l => l.area).filter(Boolean))]}
+          ownerId={ownerId}
+          projects={projects}
+          projectNames={projectNames}
+          onClose={() => { setShowLocModal(false); setEditingLocation(null) }}
+          onChanged={loadLocations}
+          onOpenItem={(it) => { setShowLocModal(false); setEditingLocation(null); openItemAnywhere(it) }}
         />
       )}
 

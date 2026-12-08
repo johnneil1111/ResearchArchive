@@ -6,7 +6,7 @@ const VISIBLE_PROJECT_COUNT = 10
 export default function Sidebar({
   projects, activeProjectId, onSelectProject, onNewProject, onSignOut, itemCounts,
   searchValue, onSearchChange, onSearchSubmit, onOpenOneDriveExport, onOpenStats, onOpenSubjectIndex, onOpenThumbnailBackfill,
-  showingBiographies, onOpenBiographies, biographyCount, onOpenImport, accountName,
+  showingBiographies, onOpenBiographies, biographyCount, showingLocations, onOpenLocations, locationCount, onOpenImport, accountName,
   showingLibrary, onOpenLibrary, documentCount,
 }) {
   const [showOtherProjects, setShowOtherProjects] = useState(false)
@@ -62,6 +62,13 @@ export default function Sidebar({
           <span className="count">{biographyCount || 0}</span>
         </li>
         <li
+          className={`project-item ${showingLocations ? 'active' : ''}`}
+          onClick={onOpenLocations}
+        >
+          <span>Locations</span>
+          <span className="count">{locationCount || 0}</span>
+        </li>
+        <li
           className={`project-item ${showingLibrary ? 'active' : ''}`}
           onClick={onOpenLibrary}
         >
@@ -77,7 +84,7 @@ export default function Sidebar({
         {visibleProjects.map(p => (
           <li
             key={p.id}
-            className={`project-item ${!showingBiographies && !showingLibrary && p.id === activeProjectId ? 'active' : ''}`}
+            className={`project-item ${!showingBiographies && !showingLocations && !showingLibrary && p.id === activeProjectId ? 'active' : ''}`}
             onClick={() => onSelectProject(p.id)}
           >
             <span>{p.name}</span>
