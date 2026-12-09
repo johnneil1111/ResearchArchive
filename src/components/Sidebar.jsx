@@ -58,7 +58,7 @@ export default function Sidebar({
           className={`project-item ${showingBiographies ? 'active' : ''}`}
           onClick={onOpenBiographies}
         >
-          <span>Biographies</span>
+          <span>People</span>
           <span className="count">{biographyCount || 0}</span>
         </li>
         <li

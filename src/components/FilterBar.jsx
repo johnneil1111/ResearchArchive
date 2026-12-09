@@ -5,7 +5,7 @@ export const DEFAULT_FILTERS = {
   dateFrom: '',
   dateTo: '',
   hasLink: '',
-  sortField: 'manual',
+  sortField: 'subject',
   sortDir: 'asc',
 }
 
@@ -21,6 +21,7 @@ const SORT_OPTIONS = [
   ['title', 'asc', 'Title A–Z'],
   ['title', 'desc', 'Title Z–A'],
   ['subject', 'asc', 'Subject A–Z'],
+  ['subject', 'desc', 'Subject Z–A'],
   ['date', 'asc', 'Date, earliest first'],
   ['date', 'desc', 'Date, latest first'],
 ]

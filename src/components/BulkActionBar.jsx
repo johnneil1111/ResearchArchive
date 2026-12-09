@@ -1,84 +1,91 @@
 import { useState } from 'react'
 
+// Shown while items are selected in a project. Grouped as Move / Export /
+// Delete, with the less-used version-type and tag tools under "More".
 export default function BulkActionBar({
-  count, projects, currentProjectId, folders,
+  count, shownCount, onSelectAll, onClearSelection,
+  projects, currentProjectId, folders,
   onSetVersionType, onMoveToProject, onMoveToFolder, onAddTag, onDelete, onCancel,
-  onExportFigureList, onShare,
+  onExportFiles, onExportFigureList, onShare, busyLabel,
 }) {
   const [versionType, setVersionType] = useState('original')
-  const [targetProject, setTargetProject] = useState(currentProjectId)
+  const otherProjects = projects.filter(p => p.id !== currentProjectId)
+  const [targetProject, setTargetProject] = useState(otherProjects[0]?.id || '')
   const [targetFolder, setTargetFolder] = useState('')
   const [tag, setTag] = useState('')
-
-  const barStyle = {
-    display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10,
-    padding: '10px 14px', marginBottom: 14, borderRadius: 8,
-    background: 'var(--ink)', color: 'var(--paper)',
-  }
-  const selectStyle = {
-    padding: '6px 8px', borderRadius: 5, border: '1px solid var(--slate)',
-    background: 'var(--paper-raised)', color: 'var(--ink)', fontSize: 12.5,
-  }
-  const btnStyle = {
-    padding: '6px 10px', borderRadius: 5, border: '1px solid var(--paper)',
-    background: 'transparent', color: 'var(--paper)', fontSize: 12.5, cursor: 'pointer',
-  }
+  const none = count === 0 || !!busyLabel
 
   return (
-    <div style={barStyle}>
-      <strong style={{ fontSize: 13 }}>{count} selected</strong>
+    <div className="bulk-bar">
+      <div className="bulk-row">
+        <strong style={{ fontSize: 14 }}>{count} selected</strong>
+        <button className="bulk-btn" onClick={onSelectAll} disabled={!!busyLabel}>Select all ({shownCount})</button>
+        {count > 0 && <button className="bulk-btn" onClick={onClearSelection} disabled={!!busyLabel}>Clear</button>}
+        <span className="bulk-hint">Tap items to select or unselect them.</span>
+        <button className="bulk-btn bulk-done" onClick={onCancel} disabled={!!busyLabel}>Done</button>
+      </div>
 
-      <span style={{ opacity: 0.5 }}>|</span>
+      {busyLabel ? (
+        <div className="bulk-row"><span>{busyLabel}</span></div>
+      ) : (
+        <>
+          <div className="bulk-row">
+            <span className="bulk-label">Move</span>
+            <select value={targetFolder} onChange={e => setTargetFolder(e.target.value)} className="bulk-select">
+              <option value="">— Unfiled (no folder) —</option>
+              {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            <button className="bulk-btn" disabled={none} onClick={() => onMoveToFolder(targetFolder || null)}>Move to folder</button>
+            {otherProjects.length > 0 && (
+              <>
+                <select value={targetProject} onChange={e => setTargetProject(e.target.value)} className="bulk-select">
+                  {otherProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+                <button className="bulk-btn" disabled={none || !targetProject}
+                  onClick={() => {
+                    const name = projects.find(p => p.id === targetProject)?.name
+                    if (confirm(`Move ${count} item(s) to “${name}”?`)) onMoveToProject(targetProject)
+                  }}>
+                  Move to project
+                </button>
+              </>
+            )}
+          </div>
 
-      <select value={versionType} onChange={e => setVersionType(e.target.value)} style={selectStyle}>
-        <option value="original">original</option>
-        <option value="cropped">cropped</option>
-        <option value="modified">modified</option>
-      </select>
-      <button style={btnStyle} onClick={() => onSetVersionType(versionType)}>Set version type</button>
+          <div className="bulk-row">
+            <span className="bulk-label">Export</span>
+            <button className="bulk-btn" disabled={none} onClick={onExportFiles}
+              title="Downloads the selected files as one zip, with a spreadsheet of their details">
+              Download files (zip)
+            </button>
+            <button className="bulk-btn" disabled={none} onClick={onExportFigureList}>Figure list (Word)</button>
+            <button className="bulk-btn" disabled={none} onClick={onShare}>Share…</button>
+          </div>
 
-      <span style={{ opacity: 0.5 }}>|</span>
-
-      <input
-        placeholder="Add tag…"
-        value={tag}
-        onChange={e => setTag(e.target.value)}
-        style={{ ...selectStyle, width: 110 }}
-      />
-      <button style={btnStyle} onClick={() => { if (tag.trim()) { onAddTag(tag.trim()); setTag('') } }}>Add tag</button>
-
-      <span style={{ opacity: 0.5 }}>|</span>
-
-      <select value={targetFolder} onChange={e => setTargetFolder(e.target.value)} style={selectStyle}>
-        <option value="">— Unfiled —</option>
-        {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-      </select>
-      <button style={btnStyle} onClick={() => onMoveToFolder(targetFolder || null)}>Move to folder</button>
-
-      <span style={{ opacity: 0.5 }}>|</span>
-
-      <select value={targetProject} onChange={e => setTargetProject(e.target.value)} style={selectStyle}>
-        {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
-      <button style={btnStyle} onClick={() => onMoveToProject(targetProject)}>Move to project</button>
-
-      <span style={{ opacity: 0.5 }}>|</span>
-
-      <span style={{ opacity: 0.5 }}>|</span>
-
-      <button style={btnStyle} onClick={onExportFigureList}>Export figure list (Word)</button>
-      <button style={btnStyle} onClick={onShare}>Share…</button>
-
-      <span style={{ opacity: 0.5 }}>|</span>
-
-      <button
-        style={{ ...btnStyle, borderColor: 'var(--rust)', color: '#E8A190' }}
-        onClick={() => { if (confirm(`Delete ${count} item(s) permanently? This can't be undone.`)) onDelete() }}
-      >
-        Delete
-      </button>
-
-      <button style={{ ...btnStyle, marginLeft: 'auto' }} onClick={onCancel}>Cancel selection</button>
+          <div className="bulk-row">
+            <button
+              className="bulk-btn bulk-delete"
+              disabled={none}
+              onClick={() => { if (confirm(`Delete ${count} item(s) permanently? This can't be undone.`)) onDelete() }}
+            >
+              Delete selected
+            </button>
+            <details className="bulk-more">
+              <summary>More</summary>
+              <div className="bulk-row" style={{ marginTop: 8 }}>
+                <select value={versionType} onChange={e => setVersionType(e.target.value)} className="bulk-select">
+                  <option value="original">original</option>
+                  <option value="cropped">cropped</option>
+                  <option value="modified">modified</option>
+                </select>
+                <button className="bulk-btn" disabled={none} onClick={() => onSetVersionType(versionType)}>Set version type</button>
+                <input placeholder="Add tag…" value={tag} onChange={e => setTag(e.target.value)} className="bulk-select" style={{ width: 120 }} />
+                <button className="bulk-btn" disabled={none} onClick={() => { if (tag.trim()) { onAddTag(tag.trim()); setTag('') } }}>Add tag</button>
+              </div>
+            </details>
+          </div>
+        </>
+      )}
     </div>
   )
 }

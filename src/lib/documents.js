@@ -1,3 +1,4 @@
+import { allowLeave } from './leaveGuard'
 import { db, BUCKET } from './db'
 import { getWebUrl, readStoredText, getFileUrl } from './onedrive'
 import { hashFile } from './fileTools'
@@ -148,7 +149,7 @@ export async function openDocument(doc) {
     const url = (await getWebUrl(doc.file_path)) || (await getFileUrl(doc.file_path))
     if (!url) throw new Error('OneDrive gave no address for this document')
     if (tab) tab.location.href = url
-    else window.location.href = url
+    else { allowLeave(); window.location.href = url }
   } catch (e) {
     tab?.close()
     alert(`Couldn't open the document: ${e.message}`)

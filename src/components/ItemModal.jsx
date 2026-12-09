@@ -438,12 +438,12 @@ export default function ItemModal({
         </div>
 
         <div className="field">
-          <label>People in this item (links to Biographies — saved straight away)</label>
+          <label>People in this item (links to People — saved straight away)</label>
           {linkedPeople.length > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
               {linkedPeople.map(b => (
                 <span key={b.id} className="person-chip">
-                  <span className="person-name" onClick={() => onOpenBiography?.(b)} title="Open biography">{b.name}</span>
+                  <span className="person-name" onClick={() => onOpenBiography?.(b)} title="Open person">{b.name}</span>
                   <button type="button" onClick={() => unlinkPerson(b.id)} aria-label={`Unlink ${b.name}`}>×</button>
                 </span>
               ))}
@@ -460,7 +460,7 @@ export default function ItemModal({
               <button type="button" className="btn btn-outline" onClick={linkPerson} disabled={!personToAdd}>Link</button>
             </div>
           ) : (
-            <p style={{ fontSize: 11.5, color: 'var(--slate)', margin: 0 }}>No biographies yet — create people from “Biographies” in the sidebar.</p>
+            <p style={{ fontSize: 11.5, color: 'var(--slate)', margin: 0 }}>No people yet — create them from “People” in the sidebar.</p>
           )}
         </div>
 

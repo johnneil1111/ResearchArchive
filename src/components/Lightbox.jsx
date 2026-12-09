@@ -99,6 +99,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
 
   return (
     <div
+      className="lightbox"
       onClick={onClose}
       style={{
         position: 'fixed', inset: 0, background: 'rgba(20,20,17,0.94)',

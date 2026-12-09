@@ -1,3 +1,4 @@
+import { allowLeave } from './leaveGuard'
 import { PublicClientApplication } from '@azure/msal-browser'
 
 // Microsoft sign-in. This is now the app's only login: your archive lives
@@ -77,12 +78,14 @@ export function getActiveAccount(instance = msalInstance) {
 
 export async function signIn() {
   const instance = await ready()
+  allowLeave()
   await instance.loginRedirect({ scopes: GRAPH_SCOPES, prompt: 'select_account' })
 }
 
 export async function signOut() {
   const instance = await ready()
   const account = getActiveAccount(instance)
+  allowLeave()
   await instance.logoutRedirect({ account, postLogoutRedirectUri: redirectUri() })
 }
 
@@ -96,6 +99,7 @@ export async function getGraphToken() {
   } catch {
     // Session expired (e.g. after a long gap between uses) — sign in again.
     // Any unsaved edits are kept on this device and saved after the redirect.
+    allowLeave()
     await instance.acquireTokenRedirect({ scopes: GRAPH_SCOPES, account })
     throw new Error('Signing in again…')
   }

@@ -133,7 +133,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
 
   async function handleDelete() {
     if (!bio?.id) return
-    if (!confirm(`Delete the biography of ${bio.name}? Its attached files will be deleted too. Linked archive items are kept.`)) return
+    if (!confirm(`Delete ${bio.name} from People? Its attached files will be deleted too. Linked archive items are kept.`)) return
     try {
       await deleteBiography(bio.id)
       onChanged?.()
@@ -183,7 +183,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
   }
 
   async function removeFile(file) {
-    if (!confirm(`Delete “${file.caption || file.original_filename || 'this file'}” from this biography?`)) return
+    if (!confirm(`Delete “${file.caption || file.original_filename || 'this file'}” from this person?`)) return
     await deleteBiographyFile(file)
     setFiles(prev => prev.filter(f => f.id !== file.id))
     if (portraitId === file.id) {
@@ -230,7 +230,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
   return (
     <div className="modal-backdrop" onClick={uploading ? undefined : onClose}>
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 720 }}>
-        <h3 className="serif">{bio?.id ? `Biography — ${bio.name}` : 'New biography'}</h3>
+        <h3 className="serif">{bio?.id ? `Person — ${bio.name}` : 'New person'}</h3>
 
         <div className="field">
           <label>Name</label>
@@ -338,7 +338,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
         {!bio?.id ? (
           <div className="bio-panel">
             <p style={{ fontSize: 12.5, color: 'var(--slate)', margin: '0 0 8px' }}>
-              Photos and files can be added once the biography is saved — now or any time later.
+              Photos and files can be added once the person is saved — now or any time later.
             </p>
             <button type="button" className="btn btn-outline" onClick={handleSaveAndContinue} disabled={saving}>
               {saving ? 'Saving…' : 'Save now and add files'}
@@ -453,7 +453,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
           <div>
             {bio?.id && (
               <button className="btn-outline btn" style={{ color: 'var(--rust)', borderColor: 'var(--rust)' }} onClick={handleDelete}>
-                Delete biography
+                Delete person
               </button>
             )}
           </div>
