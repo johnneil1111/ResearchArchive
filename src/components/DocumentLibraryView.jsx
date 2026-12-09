@@ -9,7 +9,7 @@ const FILTER_KEY = 'research-archive:document-filters'
 
 export const DEFAULT_DOC_FILTERS = {
   q: '', inside: false, project: '', fileType: '', docType: '', tag: '',
-  dateFrom: '', dateTo: '', sort: 'added-desc',
+  dateFrom: '', dateTo: '', sort: 'subject-asc',
 }
 
 const SORTS = [
@@ -60,7 +60,8 @@ function FileBadge({ type }) {
 
 export default function DocumentLibraryView({ documents, projects, projectNames, focusProjectId, onOpen, onAdd }) {
   const [filters, setFiltersState] = useState(() => {
-    const f = loadFilters()
+    // Always opens sorted Subject A–Z; other filters are remembered.
+    const f = { ...loadFilters(), sort: 'subject-asc' }
     return focusProjectId ? { ...f, project: focusProjectId } : f
   })
   const [textProgress, setTextProgress] = useState(null) // null | { done, total }

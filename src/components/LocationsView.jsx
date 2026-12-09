@@ -60,9 +60,9 @@ function LocationCard({ loc, onClick }) {
 const LOC_PROJECT_KEY = 'research-archive:locations-project'
 const selectStyle = { padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13, maxWidth: '100%' }
 
-export default function LocationsView({ locations, projects = [], loading, error, onOpen, onNew }) {
+export default function LocationsView({ locations, projects = [], loading, error, onOpen, onNew, focus }) {
   const [filter, setFilter] = useState('')
-  const [sort, setSort] = useState('area') // area | name | updated
+  const [sort, setSort] = useState('name') // area | name | updated
   const [areaFilter, setAreaFilter] = useState('')
   const [projectFilter, setProjectFilterState] = useState(() => {
     try { return localStorage.getItem(LOC_PROJECT_KEY) || '' } catch { return '' }
@@ -71,6 +71,11 @@ export default function LocationsView({ locations, projects = [], loading, error
     setProjectFilterState(v)
     try { localStorage.setItem(LOC_PROJECT_KEY, v) } catch { /* ignore */ }
   }
+  // Arriving from a project's "Locations" button selects that project.
+  useEffect(() => {
+    if (focus?.projectId) { setProjectFilter(focus.projectId); setAreaFilter('') }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
   const inProject = (l, pid) => l.project_id === pid || (l.linked_project_ids || []).includes(pid)
 
   const areas = useMemo(() => {
@@ -101,7 +106,7 @@ export default function LocationsView({ locations, projects = [], loading, error
         const oa = a.sort_order ?? 1e9, ob = b.sort_order ?? 1e9
         if (oa !== ob) return oa - ob
       }
-      return nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0
+      return nameKey(a).localeCompare(nameKey(b), 'en-GB', { numeric: true, sensitivity: 'base' })
     })
   }, [locations, filter, sort, areaFilter, projectFilter, projects])
 
@@ -140,8 +145,8 @@ export default function LocationsView({ locations, projects = [], loading, error
           <option value="none">Not in any project</option>
         </select>
         <select value={sort} onChange={e => setSort(e.target.value)} style={selectStyle}>
-          <option value="area">Sort: by area (book order)</option>
           <option value="name">Sort: name A–Z</option>
+          <option value="area">Sort: by area (book order)</option>
           <option value="updated">Sort: recently edited</option>
         </select>
       </div>

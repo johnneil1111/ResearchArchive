@@ -35,8 +35,39 @@ import { cacheGet, cacheSet } from './lib/offlineCache'
 import ImportModal from './components/ImportModal'
 import SyncStatus from './components/SyncStatus'
 import { subscribe as subscribeStore, refreshIfChanged } from './lib/store'
+import { installLeaveGuard } from './lib/leaveGuard'
+import { exportItemsZip } from './lib/zipExport'
 
 const LAST_PROJECT_KEY = 'research-archive:last-project'
+
+// Text sort key: ignores case and leading quotes/punctuation, so "'Gun'" files under G.
+function textKey(v) {
+  return (v || '').trim().replace(/^[^\p{L}\p{N}]+/u, '')
+}
+const collator = new Intl.Collator('en-GB', { numeric: true, sensitivity: 'base' })
+
+// Sorts archive items. "Subject" sorts on what the card shows as its heading —
+// the subject, or the title when there is no subject — so projects whose items
+// have no subjects still sort A–Z. Items with nothing to sort on go last.
+function sortItems(list, field, dir) {
+  const sign = dir === 'desc' ? -1 : 1
+  const keyOf = (i) => {
+    switch (field) {
+      case 'subject': return textKey(i.subject || i.title)
+      case 'title': return textKey(i.title || i.subject)
+      case 'date': return i.date_precise || (i.date_estimated_year ? String(i.date_estimated_year) : '')
+      default: return i.created_at || ''
+    }
+  }
+  return [...list].sort((a, b) => {
+    const av = keyOf(a), bv = keyOf(b)
+    if (!av && !bv) return 0
+    if (!av) return 1
+    if (!bv) return -1
+    const c = (field === 'subject' || field === 'title') ? collator.compare(av, bv) : (av < bv ? -1 : av > bv ? 1 : 0)
+    return c * sign
+  })
+}
 
 export default function App() {
   const [session, setSession] = useState(undefined) // undefined = loading
@@ -80,6 +111,7 @@ export default function App() {
 
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState(new Set())
+  const [bulkBusy, setBulkBusy] = useState('')
   const [showStats, setShowStats] = useState(false)
   const [showThumbnailBackfill, setShowThumbnailBackfill] = useState(false)
   const [showSubjectIndex, setShowSubjectIndex] = useState(false)
@@ -94,6 +126,7 @@ export default function App() {
   const [showBioModal, setShowBioModal] = useState(false)
   const [editingBiography, setEditingBiography] = useState(null) // null = new
   const [peopleResults, setPeopleResults] = useState([])
+  const [peopleFocus, setPeopleFocus] = useState(null) // { projectId } when opened from a project
 
   // ---- locations ----
   const [showLocations, setShowLocations] = useState(false)
@@ -102,6 +135,7 @@ export default function App() {
   const [locError, setLocError] = useState('')
   const [showLocModal, setShowLocModal] = useState(false)
   const [editingLocation, setEditingLocation] = useState(null) // null = new
+  const [locationFocus, setLocationFocus] = useState(null)
 
   // ---- document library ----
   const [showLibrary, setShowLibrary] = useState(false)
@@ -131,6 +165,27 @@ export default function App() {
       window.removeEventListener('offline', goOffline)
     }
   }, [])
+
+  // ---- guard against leaving the app by accident ----
+  // A back-swipe or the back button closes the window on top (the photo
+  // viewer, an edit window, the phone menu); with nothing open it asks before
+  // leaving. Closing the tab or browser asks too.
+  const menuOpenRef = useRef(false)
+  menuOpenRef.current = menuOpen
+  useEffect(() => {
+    if (!session) return
+    return installLeaveGuard(() => {
+      const layers = [...document.querySelectorAll('.modal-backdrop, .lightbox')]
+      const top = layers[layers.length - 1]
+      if (top) {
+        if (top.classList.contains('lightbox')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        else top.click()
+        return true
+      }
+      if (menuOpenRef.current) { setMenuOpen(false); return true }
+      return false
+    })
+  }, [session])
 
   // ---- initial data ----
   const loadProjects = useCallback(async (ownerIdForCache) => {
@@ -177,7 +232,7 @@ export default function App() {
       setBioError('')
     } catch (e) {
       // Most likely cause: the v8 database update hasn't been run yet.
-      setBioError(`Couldn't load biographies (${e.message}).`)
+      setBioError(`Couldn't load people (${e.message}).`)
     }
     setBioLoading(false)
   }, [])
@@ -357,23 +412,7 @@ export default function App() {
       return true
     })
 
-    if (filters.sortField !== 'manual') {
-      list = [...list].sort((a, b) => {
-        let av, bv
-        switch (filters.sortField) {
-          case 'title': av = (a.title || '').toLowerCase(); bv = (b.title || '').toLowerCase(); break
-          case 'subject': av = (a.subject || '').toLowerCase(); bv = (b.subject || '').toLowerCase(); break
-          case 'date':
-            av = a.date_precise || (a.date_estimated_year ? String(a.date_estimated_year) : '')
-            bv = b.date_precise || (b.date_estimated_year ? String(b.date_estimated_year) : '')
-            break
-          default: av = a.created_at; bv = b.created_at
-        }
-        if (av < bv) return filters.sortDir === 'asc' ? -1 : 1
-        if (av > bv) return filters.sortDir === 'asc' ? 1 : -1
-        return 0
-      })
-    }
+    if (filters.sortField !== 'manual') list = sortItems(list, filters.sortField, filters.sortDir)
     return list
   }, [folderScopedItems, filters])
 
@@ -469,12 +508,37 @@ export default function App() {
   }
 
   // ---- bulk selection actions ----
+  // Ticking an item (or pressing and holding it) starts selecting straight away.
   function toggleSelect(id) {
+    setSelectMode(true)
     setSelectedIds(prev => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id); else next.add(id)
       return next
     })
+  }
+
+  function selectAllShown() {
+    setSelectedIds(new Set(displayedItems.map(i => i.id)))
+  }
+
+  async function bulkExportFiles() {
+    const folderNameById = Object.fromEntries(folders.map(f => [f.id, f.name]))
+    const selected = displayedItems.filter(i => selectedIds.has(i.id))
+    setBulkBusy(`Preparing ${selected.length} file(s)…`)
+    try {
+      const { added, missing } = await exportItemsZip({
+        items: selected,
+        folderNameById,
+        title: `${activeProject?.name || 'Research Archive'} - ${selected.length} items`,
+        onProgress: (done, total) => setBulkBusy(`Preparing files… ${done} of ${total}`),
+      })
+      setBulkBusy('')
+      if (missing) alert(`Downloaded ${added} file(s). ${missing} item(s) had no file that could be read, but are listed in the details spreadsheet.`)
+    } catch (e) {
+      setBulkBusy('')
+      alert(`Couldn't export the files: ${e.message || e}`)
+    }
   }
 
   function exitSelectMode() {
@@ -572,7 +636,9 @@ export default function App() {
     setActiveProjectId(id)
   }
 
-  function handleOpenBiographies() {
+  // projectId: open People filtered to that project (from a project's "People" button).
+  function handleOpenBiographies(projectId = null) {
+    setPeopleFocus(projectId ? { projectId } : null)
     setShowBiographies(true)
     setShowLocations(false)
     setShowLibrary(false)
@@ -580,7 +646,8 @@ export default function App() {
     loadBiographies()
   }
 
-  function handleOpenLocations() {
+  function handleOpenLocations(projectId = null) {
+    setLocationFocus(projectId ? { projectId } : null)
     setShowLocations(true)
     setShowBiographies(false)
     setShowLibrary(false)
@@ -599,6 +666,9 @@ export default function App() {
   }
 
   const projectDocCount = activeProjectId ? documents.filter(d => (d.project_ids || []).includes(activeProjectId)).length : 0
+  const inActiveProject = (r) => r.project_id === activeProjectId || (r.linked_project_ids || []).includes(activeProjectId)
+  const projectPeopleCount = activeProjectId ? biographies.filter(inActiveProject).length : 0
+  const projectLocationCount = activeProjectId ? locations.filter(inActiveProject).length : 0
 
   function handleSelectSubject(subject) {
     setShowSubjectIndex(false)
@@ -611,7 +681,7 @@ export default function App() {
       <div className="mobile-bar">
         <button className="mobile-menu-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">☰</button>
         <span className="mobile-bar-title serif">
-          {searchResults !== null ? 'Search' : showLibrary ? 'Document library' : showBiographies ? 'Biographies' : showLocations ? 'Locations' : (activeProject?.name || 'Archive')}
+          {searchResults !== null ? 'Search' : showLibrary ? 'Document library' : showBiographies ? 'People' : showLocations ? 'Locations' : (activeProject?.name || 'Archive')}
         </span>
       </div>
       {menuOpen && <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />}
@@ -640,10 +710,10 @@ export default function App() {
         onOpenSubjectIndex={() => setShowSubjectIndex(true)}
         onOpenThumbnailBackfill={() => setShowThumbnailBackfill(true)}
         showingBiographies={showBiographies && !showLibrary && searchResults === null}
-        onOpenBiographies={handleOpenBiographies}
+        onOpenBiographies={() => handleOpenBiographies(null)}
         biographyCount={biographies.length}
         showingLocations={showLocations && !showLibrary && searchResults === null}
-        onOpenLocations={handleOpenLocations}
+        onOpenLocations={() => handleOpenLocations(null)}
         locationCount={locations.length}
         showingLibrary={showLibrary && searchResults === null}
         onOpenLibrary={() => handleOpenLibrary(null)}
@@ -708,7 +778,7 @@ export default function App() {
               <div className="empty-state">No items matched that search.</div>
             ) : (
               <div className="board">
-                {searchResults.map(item => (
+                {sortItems(searchResults, 'subject', 'asc').map(item => (
                   <div key={item.id} style={{ position: 'relative' }}>
                     <ItemCard
                       item={item}
@@ -740,6 +810,7 @@ export default function App() {
             error={bioError}
             onOpen={openBiography}
             onNew={() => openBiography(null)}
+            focus={peopleFocus}
           />
         ) : showLocations ? (
           <LocationsView
@@ -749,6 +820,7 @@ export default function App() {
             error={locError}
             onOpen={openLocation}
             onNew={() => openLocation(null)}
+            focus={locationFocus}
           />
         ) : activeProject ? (
           <>
@@ -765,11 +837,19 @@ export default function App() {
                   title="Documents in the library linked to this project">
                   Documents{projectDocCount ? ` (${projectDocCount})` : ''}
                 </button>
+                <button className="btn btn-outline" onClick={() => handleOpenBiographies(activeProjectId)}
+                  title="People in this project">
+                  People{projectPeopleCount ? ` (${projectPeopleCount})` : ''}
+                </button>
+                <button className="btn btn-outline" onClick={() => handleOpenLocations(activeProjectId)}
+                  title="Locations in this project">
+                  Locations{projectLocationCount ? ` (${projectLocationCount})` : ''}
+                </button>
                 <button
                   className="btn btn-outline"
                   onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
                 >
-                  {selectMode ? 'Exit select' : 'Select items'}
+                  {selectMode ? 'Done selecting' : 'Select items'}
                 </button>
                 <button className="btn" onClick={() => setShowUpload(true)}>+ Add items</button>
               </div>
@@ -778,6 +858,11 @@ export default function App() {
             {selectMode && (
               <BulkActionBar
                 count={selectedIds.size}
+                shownCount={displayedItems.length}
+                onSelectAll={selectAllShown}
+                onClearSelection={() => setSelectedIds(new Set())}
+                onExportFiles={bulkExportFiles}
+                busyLabel={bulkBusy}
                 projects={projects}
                 currentProjectId={activeProjectId}
                 folders={folders}

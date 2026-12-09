@@ -59,7 +59,7 @@ function BiographyCard({ bio, onClick }) {
 
 const BIO_PROJECT_KEY = 'research-archive:biographies-project'
 
-export default function BiographiesView({ biographies, projects = [], loading, error, onOpen, onNew }) {
+export default function BiographiesView({ biographies, projects = [], loading, error, onOpen, onNew, focus }) {
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState('name') // name | birth | updated
   // '' = all projects, 'none' = people with no project at all, otherwise a project id.
@@ -71,6 +71,11 @@ export default function BiographiesView({ biographies, projects = [], loading, e
     setProjectFilterState(v)
     try { localStorage.setItem(BIO_PROJECT_KEY, v) } catch { /* ignore */ }
   }
+  // Arriving from a project's "People" button selects that project.
+  useEffect(() => {
+    if (focus?.projectId) setProjectFilter(focus.projectId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
   const inProject = (b, pid) => b.project_id === pid || (b.linked_project_ids || []).includes(pid)
 
   const shown = useMemo(() => {
@@ -93,7 +98,7 @@ export default function BiographiesView({ biographies, projects = [], loading, e
     return [...list].sort((a, b) => {
       if (sort === 'birth') return birthKey(a) < birthKey(b) ? -1 : birthKey(a) > birthKey(b) ? 1 : 0
       if (sort === 'updated') return a.updated_at < b.updated_at ? 1 : -1
-      return nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0
+      return nameKey(a).localeCompare(nameKey(b), 'en-GB', { numeric: true, sensitivity: 'base' })
     })
   }, [biographies, filter, sort, projectFilter, projects])
 
@@ -101,11 +106,11 @@ export default function BiographiesView({ biographies, projects = [], loading, e
     <>
       <div className="board-header">
         <div>
-          <h2 className="serif">Biographies</h2>
+          <h2 className="serif">People</h2>
           <p>People in your research — with or without photos. Attach files to a person and link them to archive items.</p>
         </div>
         <div className="header-actions">
-          <button className="btn" onClick={onNew}>+ New biography</button>
+          <button className="btn" onClick={onNew}>+ New person</button>
         </div>
       </div>
 
@@ -139,7 +144,7 @@ export default function BiographiesView({ biographies, projects = [], loading, e
         <p className="mono" style={{ fontSize: 12.5 }}>Loading…</p>
       ) : shown.length === 0 ? (
         <div className="empty-state">
-          {biographies.length === 0 ? 'No biographies yet — add your first person.' : 'No biographies match these filters.'}
+          {biographies.length === 0 ? 'No people yet — add your first person.' : 'No people match these filters.'}
         </div>
       ) : (
         <div className="board">

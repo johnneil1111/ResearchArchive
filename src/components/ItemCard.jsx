@@ -45,7 +45,31 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
       ? `c. ${item.date_estimated_year}`
       : null
 
+  // Press and hold a card (about half a second) to select it without opening it.
+  const pressTimer = useRef(null)
+  const pressStart = useRef(null)
+  const longPressed = useRef(false)
+  function onPointerDown(e) {
+    if (!onToggleSelect || e.button > 0) return
+    if (e.target.closest('.drag-handle, .select-tick')) return
+    longPressed.current = false
+    pressStart.current = { x: e.clientX, y: e.clientY }
+    clearTimeout(pressTimer.current)
+    pressTimer.current = setTimeout(() => {
+      longPressed.current = true
+      onToggleSelect(item.id)
+      if (navigator.vibrate) navigator.vibrate(15)
+    }, 500)
+  }
+  function onPointerMove(e) {
+    const s = pressStart.current
+    if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) clearTimeout(pressTimer.current)
+  }
+  function cancelPress() { clearTimeout(pressTimer.current); pressStart.current = null }
+  useEffect(() => () => clearTimeout(pressTimer.current), [])
+
   function cardClick() {
+    if (longPressed.current) { longPressed.current = false; return }
     if (selectMode) onToggleSelect(item.id)
     else onClick(item)
   }
@@ -54,13 +78,27 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
     <div
       ref={(node) => { setNodeRef(node); cardRef.current = node }}
       style={style}
-      className={`item-card ${isDragging ? 'dragging' : ''} ${selectMode && selected ? 'card-selected' : ''}`}
+      className={`item-card ${isDragging ? 'dragging' : ''} ${selected ? 'card-selected' : ''} ${onToggleSelect ? 'selectable' : ''}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={cancelPress}
+      onPointerLeave={cancelPress}
+      onPointerCancel={cancelPress}
+      onContextMenu={onToggleSelect ? (e) => e.preventDefault() : undefined}
     >
-      {selectMode ? (
-        <div className="select-checkbox" onClick={(e) => { e.stopPropagation(); onToggleSelect(item.id) }}>
-          <input type="checkbox" checked={!!selected} readOnly />
-        </div>
-      ) : (
+      {onToggleSelect && (
+        // Tick circle: tap it to select the item without opening it.
+        <button
+          type="button"
+          className={`select-tick ${selected ? 'on' : ''}`}
+          aria-label={selected ? 'Unselect item' : 'Select item'}
+          aria-pressed={!!selected}
+          onClick={(e) => { e.stopPropagation(); onToggleSelect(item.id) }}
+        >
+          {selected ? '✓' : ''}
+        </button>
+      )}
+      {!selectMode && (
         // Dedicated drag handle — dragging is initiated here only, so the rest
         // of the card scrolls and taps normally (important for touch/iPad).
         <div className="drag-handle" {...listeners} {...attributes} aria-label="Drag to reposition">⠿</div>
@@ -73,7 +111,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
           src={thumbUrl}
           alt={item.title || 'item'}
           loading="lazy"
-          onClick={(e) => { e.stopPropagation(); selectMode ? cardClick() : onImageClick(item, null) }}
+          onClick={(e) => { e.stopPropagation(); if (longPressed.current) { longPressed.current = false; return } selectMode ? cardClick() : onImageClick(item, null) }}
         />
       ) : item.file_type === 'document' ? (
         <div
@@ -87,7 +125,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
           </div>
         </div>
       ) : (
-        <div className="item-thumb-placeholder" onClick={(e) => { e.stopPropagation(); item.file_type === 'video' && !selectMode ? onImageClick(item, null) : cardClick() }}>
+        <div className="item-thumb-placeholder" onClick={(e) => { e.stopPropagation(); if (item.file_type === 'video' && !selectMode && !longPressed.current) onImageClick(item, null); else cardClick() }}>
           {inView ? (item.file_type || 'file') : ''}
         </div>
       )}

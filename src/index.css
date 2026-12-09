@@ -605,3 +605,64 @@ button {
   font-size: 11px; letter-spacing: 0.04em; padding: 4px 8px; border-radius: 4px;
   pointer-events: none;
 }
+
+/* ---- selecting items in a project ---- */
+.select-tick {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(35,36,31,0.35);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+  color: #fff;
+  font-size: 17px;
+  font-weight: bold;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.select-tick.on { background: var(--rust); border-color: var(--rust); }
+.item-card.card-selected { outline: 3px solid var(--rust); outline-offset: -3px; }
+.item-card.selectable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.item-card.selectable img { -webkit-user-drag: none; }
+
+.bulk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.bulk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bulk-label { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.65; min-width: 52px; }
+.bulk-hint { font-size: 12px; opacity: 0.6; }
+.bulk-btn {
+  padding: 7px 11px; border-radius: 5px; border: 1px solid var(--paper);
+  background: transparent; color: var(--paper); font-size: 13px; cursor: pointer; font-family: inherit;
+}
+.bulk-btn:disabled { opacity: 0.4; cursor: default; }
+.bulk-done { margin-left: auto; background: var(--paper); color: var(--ink); font-weight: 600; }
+.bulk-delete { border-color: #E8A190; color: #E8A190; }
+.bulk-select {
+  padding: 6px 8px; border-radius: 5px; border: 1px solid var(--slate);
+  background: var(--paper-raised); color: var(--ink); font-size: 13px; max-width: 100%;
+}
+.bulk-more summary { cursor: pointer; font-size: 13px; opacity: 0.8; }
+@media (max-width: 760px) {
+  .bulk-bar { top: 58px; } /* sit below the phone title bar */
+  .bulk-hint { display: none; }
+  .bulk-select { flex: 1 1 140px; }
+}
