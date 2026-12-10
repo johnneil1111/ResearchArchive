@@ -12,7 +12,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt', // src/lib/updates.js installs updates once nothing is waiting to be saved
+      injectRegister: false,
       // Caches the app itself so it opens quickly and works offline. Your
       // archive's records are kept on the device separately (IndexedDB);
       // photos need a connection, as they're fetched from OneDrive.
@@ -20,6 +21,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallbackDenylist: [/[?&]code=/],
+        cleanupOutdatedCaches: true,
       },
       manifest: {
         name: 'Research Archive',
