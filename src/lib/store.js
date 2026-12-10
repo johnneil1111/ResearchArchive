@@ -15,6 +15,13 @@ import { readArchive, writeArchive, archiveETag, deleteStoredFile } from './oned
 // losing the connection before a save finishes doesn't lose them; they're
 // saved next time the app opens.
 
+// Bump SCHEMA whenever a table is added. Each saved archive.json records
+// the schema of the app that wrote it; an older copy of the app (say, a
+// phone that hasn't picked up the latest version yet) sees a newer number
+// and refuses to save, rather than writing the file back without the
+// sections it doesn't know about.
+export const SCHEMA = 4
+
 export const TABLES = ['projects', 'folders', 'items', 'saved_views', 'biographies', 'biography_files', 'biography_items', 'documents', 'locations', 'location_files', 'location_items']
 
 const DEFAULTS = {
@@ -88,13 +95,24 @@ export function hasPendingChanges() { return pending.length > 0 }
 const cacheKey = () => `archive:${accountKey}`
 const pendingKey = () => `pending:${accountKey}`
 
+// Set when the archive was last saved by a newer version of the app.
+let tooOld = false
+const TOO_OLD_MESSAGE = 'This archive was saved by a newer version of the app. Close and reopen the app (or refresh the page) to update it — changes on this device won’t be saved until then.'
+
 function normalise(data) {
   const tables = emptyTables()
   for (const t of TABLES) {
     const rows = data?.tables?.[t]
     if (Array.isArray(rows)) tables[t] = rows.map(r => ({ ...DEFAULTS[t](), ...r }))
   }
-  return { version: 1, tables }
+  // Keep any section this version doesn't know about exactly as it was,
+  // so saving never throws it away.
+  for (const [t, rows] of Object.entries(data?.tables || {})) {
+    if (!TABLES.includes(t)) tables[t] = rows
+  }
+  const fileSchema = Number(data?.schema) || 0
+  if (fileSchema > SCHEMA) tooOld = true
+  return { version: 1, schema: Math.max(SCHEMA, fileSchema), tables }
 }
 
 async function persistLocal() {
@@ -132,7 +150,8 @@ export async function load(account) {
       scheduleSave(0)
     }
     await persistLocal()
-    setStatus(pending.length ? 'saving' : 'saved')
+    if (tooOld) setStatus('error', TOO_OLD_MESSAGE)
+    else setStatus(pending.length ? 'saving' : 'saved')
     return { fromCache: false }
   } catch (e) {
     if (local?.data) {
@@ -301,6 +320,7 @@ function scheduleSave(delay = 1200) {
 export async function flush() {
   clearTimeout(saveTimer)
   if (saving || !pending.length) return
+  if (tooOld) { setStatus('error', TOO_OLD_MESSAGE); return }
   if (!navigator.onLine) { setStatus('offline', 'Offline — changes are kept on this device and will be saved when you reconnect.'); return }
   saving = true
   setStatus('saving')
@@ -317,6 +337,7 @@ export async function flush() {
         const remote = await readArchive()
         state = remote ? normalise(remote.data) : { version: 1, tables: emptyTables() }
         eTag = remote?.eTag || null
+        if (tooOld) { setStatus('error', TOO_OLD_MESSAGE); return }
         for (const op of pending) applyOp(op)
         emit('remote')
         if (attempt === 3) throw e
