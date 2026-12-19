@@ -29,6 +29,10 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
   const [dod, setDod] = useState(biography?.date_of_death || '')
   const [deathYear, setDeathYear] = useState(biography?.death_year_estimated || '')
   const [pod, setPod] = useState(biography?.place_of_death || '')
+  const [activeFrom, setActiveFrom] = useState(biography?.active_from || '')
+  const [activeTo, setActiveTo] = useState(biography?.active_to || '')
+  const [activeDecade, setActiveDecade] = useState(biography?.active_decade || '')
+  const [activeNote, setActiveNote] = useState(biography?.active_note || '')
   const [addresses, setAddresses] = useState(biography?.addresses || [])
   const [notes, setNotes] = useState(biography?.notes || '')
   const [tags, setTags] = useState((biography?.tags || []).join(', '))
@@ -93,6 +97,10 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
       date_of_death: dod || null,
       death_year_estimated: deathYear ? parseInt(deathYear, 10) : null,
       place_of_death: pod.trim() || null,
+      active_from: activeFrom ? parseInt(activeFrom, 10) : null,
+      active_to: activeTo ? parseInt(activeTo, 10) : null,
+      active_decade: activeDecade.trim() || null,
+      active_note: activeNote.trim() || null,
       addresses: addresses
         .map(a => ({ address: (a.address || '').trim(), from: (a.from || '').trim(), to: (a.to || '').trim(), note: (a.note || '').trim() }))
         .filter(a => a.address || a.note),
@@ -280,6 +288,29 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
             <label>Place of death</label>
             <input value={pod} onChange={e => setPod(e.target.value)} />
           </div>
+        </div>
+
+        <div className="bio-section-label">Relevant period (when active in their career)</div>
+        <div className="field-row bio-three">
+          <div className="field">
+            <label>From (year)</label>
+            <input type="number" placeholder="e.g. 1952" value={activeFrom} onChange={e => setActiveFrom(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>To (year)</label>
+            <input type="number" placeholder="e.g. 1959" value={activeTo} onChange={e => setActiveTo(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Or decade, if unclear</label>
+            <select value={activeDecade} onChange={e => setActiveDecade(e.target.value)}>
+              <option value="">—</option>
+              {Array.from({ length: 23 }, (_, i) => `${1800 + i * 10}s`).map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="field">
+          <label>Period note / assumptions</label>
+          <input value={activeNote} onChange={e => setActiveNote(e.target.value)} placeholder="How the period was worked out" />
         </div>
 
         <div className="field">

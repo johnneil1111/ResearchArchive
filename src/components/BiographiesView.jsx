@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getThumbUrl } from '../lib/db'
-import { lifeSpanShort, portraitFile } from '../lib/biographies'
+import { lifeSpanShort, portraitFile, periodRange, periodLabel, periodDecades } from '../lib/biographies'
 
 function initials(name) {
   return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
@@ -31,6 +31,7 @@ function BiographyCard({ bio, onClick }) {
   const fileCount = (bio.biography_files || []).length
   const linkCount = bio.biography_items?.[0]?.count || 0
   const span = lifeSpanShort(bio)
+  const period = periodLabel(bio)
 
   return (
     <div ref={ref} className="item-card bio-card" onClick={() => onClick(bio)}>
@@ -44,6 +45,7 @@ function BiographyCard({ bio, onClick }) {
         {bio.also_known_as && <p style={{ fontSize: 13, color: 'var(--slate)', margin: '0 0 5px' }}>aka {bio.also_known_as}</p>}
         <div className="item-meta-row">
           {span && <span className="mono">{span}</span>}
+          {period && <span className="mono" title={bio.active_note || ''}>{period}</span>}
         </div>
         <div className="item-meta-row" style={{ fontSize: 12 }}>
           {[
@@ -76,6 +78,16 @@ export default function BiographiesView({ biographies, projects = [], loading, e
     if (focus?.projectId) setProjectFilter(focus.projectId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
+  // Relevant period filters: decade, and a From / To year range. A person
+  // matches when their active period overlaps the range chosen.
+  const [decadeFilter, setDecadeFilter] = useState('')
+  const [fromFilter, setFromFilter] = useState('')
+  const [toFilter, setToFilter] = useState('')
+  const decades = useMemo(() => {
+    const set = new Set()
+    biographies.forEach(b => periodDecades(b).forEach(d => set.add(d)))
+    return [...set].sort()
+  }, [biographies])
   const inProject = (b, pid) => b.project_id === pid || (b.linked_project_ids || []).includes(pid)
 
   const shown = useMemo(() => {
@@ -86,9 +98,22 @@ export default function BiographiesView({ biographies, projects = [], loading, e
     } else if (projectFilter && projects.some(p => p.id === projectFilter)) {
       list = list.filter(b => inProject(b, projectFilter))
     }
+    if (decadeFilter === 'none') {
+      list = list.filter(b => !periodRange(b))
+    } else if (decadeFilter) {
+      list = list.filter(b => periodDecades(b).includes(decadeFilter))
+    }
+    const fy = parseInt(fromFilter, 10), ty = parseInt(toFilter, 10)
+    if (fy || ty) {
+      list = list.filter(b => {
+        const r = periodRange(b)
+        if (!r) return false
+        return (!fy || r[1] >= fy) && (!ty || r[0] <= ty)
+      })
+    }
     if (q) {
       list = list.filter(b =>
-        [b.name, b.also_known_as, b.place_of_birth, b.place_of_death, b.notes, ...(b.tags || []),
+        [b.name, b.also_known_as, b.place_of_birth, b.place_of_death, b.notes, b.active_note, ...(b.tags || []),
           ...(b.addresses || []).map(a => a.address)]
           .filter(Boolean).some(v => v.toLowerCase().includes(q))
       )
@@ -97,10 +122,14 @@ export default function BiographiesView({ biographies, projects = [], loading, e
     const nameKey = b => (b.sort_name || b.name || '').toLowerCase()
     return [...list].sort((a, b) => {
       if (sort === 'birth') return birthKey(a) < birthKey(b) ? -1 : birthKey(a) > birthKey(b) ? 1 : 0
+      if (sort === 'period') {
+        const pa = periodRange(a)?.[0] ?? 9999, pb = periodRange(b)?.[0] ?? 9999
+        if (pa !== pb) return pa - pb
+      }
       if (sort === 'updated') return a.updated_at < b.updated_at ? 1 : -1
       return nameKey(a).localeCompare(nameKey(b), 'en-GB', { numeric: true, sensitivity: 'base' })
     })
-  }, [biographies, filter, sort, projectFilter, projects])
+  }, [biographies, filter, sort, projectFilter, projects, decadeFilter, fromFilter, toFilter])
 
   return (
     <>
@@ -131,10 +160,23 @@ export default function BiographiesView({ biographies, projects = [], loading, e
           })}
           <option value="none">Not in any project</option>
         </select>
+        <select value={decadeFilter} onChange={e => setDecadeFilter(e.target.value)} title="Relevant period: decade active"
+          style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }}>
+          <option value="">Any decade</option>
+          {decades.map(d => <option key={d} value={d}>{d}</option>)}
+          <option value="none">No period set</option>
+        </select>
+        <input type="number" value={fromFilter} onChange={e => setFromFilter(e.target.value)} placeholder="Active from"
+          title="Relevant period: active in or after this year"
+          style={{ width: 110, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }} />
+        <input type="number" value={toFilter} onChange={e => setToFilter(e.target.value)} placeholder="Active to"
+          title="Relevant period: active in or before this year"
+          style={{ width: 110, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }} />
         <select value={sort} onChange={e => setSort(e.target.value)}
           style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--paper-raised)', fontSize: 13 }}>
           <option value="name">Sort: name A–Z</option>
           <option value="birth">Sort: year of birth</option>
+          <option value="period">Sort: relevant period</option>
           <option value="updated">Sort: recently edited</option>
         </select>
       </div>

@@ -19,6 +19,37 @@ export function lifeSpanShort(bio) {
   return `${birth || '?'} – ${death}`
 }
 
+/**
+ * Relevant period — when the person was active in their career.
+ * Stored as active_from / active_to (years) or, where those are unclear,
+ * active_decade (e.g. "1950s"); active_note records any assumptions.
+ */
+export function periodRange(bio) {
+  const from = Number(bio.active_from) || null
+  const to = Number(bio.active_to) || null
+  if (from || to) return [from || to, to || from]
+  const m = /^(\d{4})s$/.exec(bio.active_decade || '')
+  if (m) return [Number(m[1]), Number(m[1]) + 9]
+  return null
+}
+
+/** Short label, e.g. "Active 1952–1957", "Active 1950s". */
+export function periodLabel(bio) {
+  const from = bio.active_from, to = bio.active_to
+  if (from || to) return from && to && from !== to ? `Active ${from}–${to}` : `Active ${from || to}`
+  if (bio.active_decade) return `Active ${bio.active_decade}`
+  return ''
+}
+
+/** The decade(s) a person's period falls in, for the decade filter. */
+export function periodDecades(bio) {
+  const r = periodRange(bio)
+  if (!r) return []
+  const out = []
+  for (let d = Math.floor(r[0] / 10) * 10; d <= r[1]; d += 10) out.push(`${d}s`)
+  return out
+}
+
 /** Full birth / death lines, e.g. "12 Mar 1890, Leeds" or "c. 1890". */
 export function birthLine(bio) {
   const when = bio.date_of_birth ? formatDate(bio.date_of_birth) : bio.birth_year_estimated ? `c. ${bio.birth_year_estimated}` : ''
