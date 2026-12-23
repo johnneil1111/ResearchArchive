@@ -15,7 +15,7 @@ function TimelineThumb({ item }) {
   }, [item.thumbnail_path, item.file_path, item.file_type])
 
   return url
-    ? <img src={url} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 5, flexShrink: 0 }} />
+    ? <img src={url} alt="" style={{ width: 56, height: 56, objectFit: 'contain', background: 'var(--line)', borderRadius: 5, flexShrink: 0 }} />
     : <div style={{ width: 56, height: 56, borderRadius: 5, background: 'var(--line)', flexShrink: 0 }} />
 }
 

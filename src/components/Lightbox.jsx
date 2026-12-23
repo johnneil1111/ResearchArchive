@@ -9,6 +9,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
   const [url, setUrl] = useState(preloadedUrl || null)
   const [working, setWorking] = useState('') // '' | 'download' | 'send' | 'replace'
   const [notice, setNotice] = useState('')
+  const [natural, setNatural] = useState(null) // the picture's own { w, h }, once loaded
   const replaceInputRef = useRef(null)
 
   useEffect(() => {
@@ -104,11 +105,11 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
       style={{
         position: 'fixed', inset: 0, background: 'rgba(20,20,17,0.94)',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        zIndex: 60, padding: 24,
+        zIndex: 60, padding: '16px 24px',
       }}
     >
       <div className="lightbox-toolbar" style={{
-        position: 'absolute', top: 18, right: 22, display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '80vw',
+        alignSelf: 'stretch', flexShrink: 0, display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', marginBottom: 12,
       }}>
         {item.file_type === 'image' && onEditImage && (
           <button
@@ -168,6 +169,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         </button>
       </div>
 
+      <div className="lightbox-stage">
       {url && item.file_type === 'video' ? (
         <video
           src={url}
@@ -175,26 +177,33 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
           autoPlay
           playsInline
           onClick={(e) => e.stopPropagation()}
-          style={{ maxWidth: '92vw', maxHeight: '80vh', borderRadius: 4, background: '#000' }}
+          style={{ background: '#000' }}
         />
       ) : url ? (
         <img
           src={url}
           alt={item.title || ''}
           onClick={(e) => e.stopPropagation()}
-          style={{ maxWidth: '92vw', maxHeight: '84vh', objectFit: 'contain', borderRadius: 4 }}
+          onLoad={(e) => setNatural({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
+          // As large as the window allows, but no more than twice its own size,
+          // so small clippings are easier to read without turning to mush.
+          style={natural ? {
+            width: `min(100cqw, ${(100 * natural.w / natural.h).toFixed(3)}cqh, ${natural.w * 2}px)`,
+            aspectRatio: `${natural.w} / ${natural.h}`,
+          } : undefined}
         />
       ) : (
         <p style={{ color: '#F2EEE4' }}>Loading…</p>
       )}
+      </div>
 
-      <p style={{ color: '#D8D2C2', marginTop: 14, fontSize: 13.5 }}>
+      <p style={{ color: '#D8D2C2', margin: '12px 0 0', fontSize: 13.5, textAlign: 'center', flexShrink: 0 }}>
         {item.subject
           ? <><strong>{item.subject}</strong>{item.title ? ` — ${item.title}` : ''}</>
           : (item.title || 'Untitled item')}
       </p>
       {item.file_type !== 'video' && (
-        <p style={{ color: '#8C8A7E', marginTop: 2, fontSize: 11.5 }}>
+        <p style={{ color: '#8C8A7E', margin: '4px 0 0', fontSize: 11.5, textAlign: 'center', flexShrink: 0 }}>
           Download, edit in your photo editor app, then use "Bring back edited photo" to save the result here as a new version.
         </p>
       )}
