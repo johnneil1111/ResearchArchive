@@ -43,7 +43,8 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState(null) // null | true | the path of the picture to ask about
+  const [answerFilled, setAnswerFilled] = useState(false)
   const [viewingFile, setViewingFile] = useState(null)
 
   // ---- load attached files and linked items once the person exists ----
@@ -98,6 +99,19 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
     setBio(result.data)
     onChanged?.()
     return result.data
+  }
+
+  // Fills the boxes in; nothing is kept until Save is pressed.
+  function applyAnswer(values) {
+    if (values.aka) setAka(values.aka)
+    if (values.type) setPlaceType(values.type)
+    if (values.address) setAddress(values.address)
+    if (values.area) setArea(values.area)
+    if (values.opened) setOpened(values.opened)
+    if (values.closed) setClosed(values.closed)
+    if (values.status) setStatus(values.status)
+    if (values.notes) setNotes(values.notes)
+    setAnswerFilled(true)
   }
 
   async function handleSave() {
@@ -396,6 +410,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
         {notice && <p style={{ fontSize: 12.5, color: 'var(--original)', marginTop: 10 }}>{notice}</p>}
         {error && <div className="login-error">{error}</div>}
 
+        {answerFilled && <p style={{ fontSize: 12.5, color: 'var(--original)', marginTop: 10 }}>The answer has been filled in above. Check it, then press Save to keep it.</p>}
         <div className="modal-actions">
           <div>
             {bio?.id && (
@@ -412,7 +427,8 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
         </div>
       </div>
 
-      {viewingFile && <PhotoViewer file={viewingFile} ownerName={name} onClose={() => setViewingFile(null)} />}
+      {viewingFile && <PhotoViewer file={viewingFile} ownerName={name}
+        onAsk={() => { setAsking(viewingFile.file_path); setViewingFile(null) }} onClose={() => setViewingFile(null)} />}
       {asking && (
         <AskAiModal
           heading={name}
@@ -429,6 +445,19 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
           images={files.filter(f => f.file_type === 'image')
             .sort((a, b) => (b.id === portraitId) - (a.id === portraitId))
             .map(f => ({ path: f.file_path, label: f.caption || f.original_filename }))}
+          fields={[
+            { key: 'aka', label: 'Other names', hint: 'earlier or later names', current: aka },
+            { key: 'type', label: 'Type', hint: 'pub, theatre, street and so on', current: placeType },
+            { key: 'address', label: 'Address', hint: 'street address', current: address },
+            { key: 'area', label: 'Area', hint: 'town or district', current: area },
+            { key: 'opened', label: 'Opened', hint: 'year opened or built', current: opened },
+            { key: 'closed', label: 'Closed', hint: 'year closed or demolished', current: closed },
+            { key: 'status', label: 'Status', hint: 'what it is now', current: status },
+          ]}
+          notes={notes}
+          firstImage={asking === true ? undefined : asking}
+          applyLabel="Fill in this entry"
+          onApply={applyAnswer}
           onClose={() => setAsking(false)}
         />
       )}

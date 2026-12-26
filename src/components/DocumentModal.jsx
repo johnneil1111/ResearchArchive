@@ -20,6 +20,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [askText, setAskText] = useState(null) // null | 'loading' | { text } — open once loaded
+  const [answerFilled, setAnswerFilled] = useState(false)
   const [preview, setPreview] = useState(null) // null | 'loading' | text
 
   const typeOptions = [...new Set([...DOC_TYPES, doc.doc_type].filter(Boolean))]
@@ -54,6 +55,17 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
     await db.from('documents').delete().eq('id', doc.id)
     onChanged?.()
     onClose()
+  }
+
+  // Fills the boxes in; nothing is kept until Save is pressed.
+  function applyAnswer(values) {
+    if (values.subject) setSubject(values.subject)
+    if (values.title) setTitle(values.title)
+    if (values.author) setAuthor(values.author)
+    if (values.location) setLocation(values.location)
+    if (values.notes) setNotes(values.notes)
+    if (values.date) { setDatePrecise(values.date.precise || ''); setYear(values.date.year || '') }
+    setAnswerFilled(true)
   }
 
   async function openAsk() {
@@ -161,6 +173,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
 
         {error && <div className="login-error">{error}</div>}
 
+        {answerFilled && <p style={{ fontSize: 12.5, color: 'var(--original)', marginTop: 10 }}>The answer has been filled in above. Check it, then press Save to keep it.</p>}
         <div className="modal-actions">
           <button className="btn btn-outline" style={{ color: 'var(--rust)', borderColor: 'var(--rust)' }} onClick={remove}>Delete document</button>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -184,6 +197,16 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
             ['Notes', notes],
             ['Document text', askText.text, 12000],
           ]}
+          fields={[
+            { key: 'subject', label: 'Subject', hint: 'the main person, place or thing it is about', current: subject },
+            { key: 'title', label: 'Title', hint: 'its title', current: title },
+            { key: 'author', label: 'Author', hint: 'who wrote it', current: author },
+            { key: 'date', label: 'Date', hint: 'YYYY-MM-DD if known exactly, otherwise about YYYY', kind: 'date', current: datePrecise || (year ? `about ${year}` : '') },
+            { key: 'location', label: 'Location', hint: 'the place it concerns', current: location },
+          ]}
+          notes={notes}
+          applyLabel="Fill in this entry"
+          onApply={applyAnswer}
           onClose={() => setAskText(null)}
         />
       )}

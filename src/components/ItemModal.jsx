@@ -36,6 +36,7 @@ export default function ItemModal({
   const [sending, setSending] = useState(false)
   const [sendNotice, setSendNotice] = useState('')
   const [asking, setAsking] = useState(false)
+  const [answerFilled, setAnswerFilled] = useState(false)
   const [showSaveToOneDrive, setShowSaveToOneDrive] = useState(false)
   const [exportingDoc, setExportingDoc] = useState('') // '' | 'download' | 'send'
   const [exportNotice, setExportNotice] = useState('')
@@ -272,6 +273,17 @@ export default function ItemModal({
       setRegenerateError(e.message || 'Could not regenerate the document.')
     }
     setRegenerating(false)
+  }
+
+  // Fills the boxes in; nothing is kept until Save is pressed.
+  function applyAnswer(values) {
+    if (values.subject) setSubject(values.subject)
+    if (values.title) setTitle(values.title)
+    if (values.location) setLocation(values.location)
+    if (values.notes) setNotes(values.notes)
+    if (values.ocr) setOcrText(values.ocr)
+    if (values.date) { setDatePrecise(values.date.precise || ''); setDateEstYear(values.date.year || '') }
+    setAnswerFilled(true)
   }
 
   function handleSave() {
@@ -604,6 +616,7 @@ export default function ItemModal({
           The Word document includes the image, file name, folder, tags, date(s), and notes — open it in Word to print.
         </p>
 
+        {answerFilled && <p style={{ fontSize: 12.5, color: 'var(--original)', marginTop: 10 }}>The answer has been filled in above. Check it, then press Save to keep it.</p>}
         <div className="modal-actions">
           <button className="btn-outline btn" style={{ color: '#A8432E', borderColor: '#A8432E' }}
             onClick={() => { if (confirm('Delete this item permanently?')) onDelete(item.id) }}>
@@ -630,6 +643,16 @@ export default function ItemModal({
             ['Document text', isDocument ? bodyText : '', 12000],
           ]}
           images={item.file_type === 'image' && item.file_path ? [{ path: item.file_path, label: 'This picture' }] : []}
+          fields={[
+            { key: 'subject', label: 'Subject', hint: 'the main person, place or thing shown', current: subject },
+            { key: 'title', label: 'Title', hint: 'a short descriptive title', current: title },
+            { key: 'date', label: 'Date', hint: 'YYYY-MM-DD if known exactly, otherwise about YYYY', kind: 'date', current: datePrecise || (dateEstYear ? `about ${dateEstYear}` : '') },
+            { key: 'location', label: 'Location', hint: 'place shown or place of publication', current: location },
+            ...(item.file_type === 'image' ? [{ key: 'ocr', current: ocrText }] : []),
+          ]}
+          notes={notes}
+          applyLabel="Fill in this entry"
+          onApply={applyAnswer}
           onClose={() => setAsking(false)}
         />
       )}

@@ -1057,6 +1057,13 @@ export default function App() {
           onEditMetadata={(it) => { setLightboxItem(null); setLightboxUrl(null); setEditingItem(it) }}
           onEditImage={(it) => { setLightboxItem(null); setLightboxUrl(null); setEditingImageItem(it) }}
           onSaved={() => { loadItems(activeProjectId); loadCounts() }}
+          onItemUpdated={(it) => {
+            // Every copy on screen, so that editing it next doesn't start from the old details.
+            const swap = list => list && list.map(i => (i.id === it.id ? it : i))
+            setLightboxItem(it)
+            setItems(swap)
+            setSearchResults(swap)
+          }}
         />
       )}
 

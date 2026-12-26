@@ -49,7 +49,8 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState(null) // null | true | the path of the picture to ask about
+  const [answerFilled, setAnswerFilled] = useState(false)
   const [viewingFile, setViewingFile] = useState(null)
 
   // ---- load attached files and linked items once the person exists ----
@@ -131,6 +132,19 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
     setBio(result.data)
     onChanged?.()
     return result.data
+  }
+
+  // Fills the boxes in; nothing is kept until Save is pressed.
+  function applyAnswer(values) {
+    if (values.aka) setAka(values.aka)
+    if (values.pob) setPob(values.pob)
+    if (values.pod) setPod(values.pod)
+    if (values.activeFrom) setActiveFrom(values.activeFrom)
+    if (values.activeTo) setActiveTo(values.activeTo)
+    if (values.notes) setNotes(values.notes)
+    if (values.born) { setDob(values.born.precise || ''); setBirthYear(values.born.year || '') }
+    if (values.died) { setDod(values.died.precise || ''); setDeathYear(values.died.year || '') }
+    setAnswerFilled(true)
   }
 
   async function handleSave() {
@@ -485,6 +499,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
         {notice && <p style={{ fontSize: 12.5, color: 'var(--original)', marginTop: 10 }}>{notice}</p>}
         {error && <div className="login-error">{error}</div>}
 
+        {answerFilled && <p style={{ fontSize: 12.5, color: 'var(--original)', marginTop: 10 }}>The answer has been filled in above. Check it, then press Save to keep it.</p>}
         <div className="modal-actions">
           <div>
             {bio?.id && (
@@ -501,7 +516,8 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
         </div>
       </div>
 
-      {viewingFile && <PhotoViewer file={viewingFile} ownerName={name} onClose={() => setViewingFile(null)} />}
+      {viewingFile && <PhotoViewer file={viewingFile} ownerName={name}
+        onAsk={() => { setAsking(viewingFile.file_path); setViewingFile(null) }} onClose={() => setViewingFile(null)} />}
       {asking && (
         <AskAiModal
           heading={name}
@@ -516,6 +532,19 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
           images={files.filter(f => f.file_type === 'image')
             .sort((a, b) => (b.id === portraitId) - (a.id === portraitId))
             .map(f => ({ path: f.file_path, label: f.caption || f.original_filename }))}
+          fields={[
+            { key: 'aka', label: 'Also known as', hint: 'stage, maiden or other names', current: aka },
+            { key: 'born', label: 'Born', hint: 'YYYY-MM-DD if known exactly, otherwise about YYYY', kind: 'date', current: dob || (birthYear ? `about ${birthYear}` : '') },
+            { key: 'pob', label: 'Place of birth', hint: 'town and county or country', current: pob },
+            { key: 'died', label: 'Died', hint: 'YYYY-MM-DD if known exactly, otherwise about YYYY', kind: 'date', current: dod || (deathYear ? `about ${deathYear}` : '') },
+            { key: 'pod', label: 'Place of death', hint: 'town and county or country', current: pod },
+            { key: 'activeFrom', label: 'Active from', hint: 'YYYY', kind: 'year', current: activeFrom },
+            { key: 'activeTo', label: 'Active to', hint: 'YYYY', kind: 'year', current: activeTo },
+          ]}
+          notes={notes}
+          firstImage={asking === true ? undefined : asking}
+          applyLabel="Fill in this entry"
+          onApply={applyAnswer}
           onClose={() => setAsking(false)}
         />
       )}

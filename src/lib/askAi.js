@@ -49,12 +49,15 @@ function isAppleTouch() {
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max).trimEnd()}… [shortened]` : text)
 
 /** details: [[label, value], …] — blank ones are left out. */
-export function buildPrompt(question, details, includeDetails) {
+export function buildPrompt(question, details, includeDetails, layout) {
   const lines = (includeDetails ? details : [])
     .filter(([, value]) => value && String(value).trim())
     .map(([label, value, max = 1500]) => `${label}: ${clip(String(value).trim(), max)}`)
-  if (!lines.length) return question.trim()
-  return `${question.trim()}\n\nDetails from my research archive (my own notes, which may contain mistakes):\n${lines.join('\n')}`.trim()
+  return [
+    question.trim(),
+    lines.length && `Details from my research archive (my own notes, which may contain mistakes):\n${lines.join('\n')}`,
+    layout,
+  ].filter(Boolean).join('\n\n')
 }
 
 export function serviceLink(service, prompt) {

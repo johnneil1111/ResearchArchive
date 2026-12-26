@@ -4,18 +4,26 @@ import { getSignedUrl } from '../lib/db'
 import {
   AI_SERVICES, QUICK_QUESTIONS, buildPrompt, copyImage, isTouchDevice, prepareImage, serviceLink,
 } from '../lib/askAi'
+import { answerLayout, readAnswer } from '../lib/aiAnswer'
 
 /**
  * heading: what the entry is; details: [[label, value, maxLength?], …];
  * images: [{ path, label }] — the pictures that can go with the question.
+ * fields: [{ key, label, hint, kind, current }] — boxes the answer can fill in.
+ * onApply({ key: value, … }) puts the chosen parts of an answer into the entry.
  */
-export default function AskAiModal({ heading, details, images = [], onClose }) {
+export default function AskAiModal({ heading, details, images = [], fields = [], notes = '', firstImage, applyLabel, onApply, onClose }) {
   const [question, setQuestion] = useState('')
   const [includeDetails, setIncludeDetails] = useState(true)
-  const [imagePath, setImagePath] = useState(images[0]?.path || '')
+  const [imagePath, setImagePath] = useState(firstImage || images[0]?.path || '')
   const [image, setImage] = useState(null) // { file, png } once ready
   const [imageError, setImageError] = useState(false)
   const [notice, setNotice] = useState('')
+  const [askedOf, setAskedOf] = useState('') // which service was opened, if known
+  const [answer, setAnswer] = useState('')
+  const [changed, setChanged] = useState({}) // rows ticked or unticked by hand
+  const [answerNotice, setAnswerNotice] = useState('')
+  const [applying, setApplying] = useState(false)
 
   // Got ready in advance, because browsers only allow copying and sharing
   // for a moment after a tap.
@@ -40,11 +48,47 @@ export default function AskAiModal({ heading, details, images = [], onClose }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
-  const prompt = buildPrompt(question, details, includeDetails)
+  const prompt = buildPrompt(question, details, includeDetails, answerLayout(fields))
+  const result = answer.trim() ? readAnswer(answer, fields, notes, askedOf || 'Claude or ChatGPT') : null
+  const isTicked = r => changed[r.key] ?? r.ticked
+  const chosen = result ? result.rows.filter(isTicked) : []
   const waiting = Boolean(imagePath) && !image && !imageError
   const canSend = Boolean(question.trim()) && !waiting
   const shareData = image ? { files: [image.file], text: prompt } : { text: prompt }
   const showShare = isTouchDevice() && Boolean(navigator.canShare?.(shareData))
+
+  function takeAnswer(text) {
+    setChanged({})
+    setAnswerNotice('')
+    // The question is still on the clipboard if the answer was never copied.
+    if (/After your answer, finish with a summary in a code block/.test(text) && !/END SUMMARY[\s\S]*END SUMMARY/i.test(text)) {
+      setAnswer('')
+      setAnswerNotice('That is the question, not the answer. Copy the answer in Claude or ChatGPT, then try again.')
+      return
+    }
+    setAnswer(text)
+  }
+
+  async function handlePaste() {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text.trim()) takeAnswer(text)
+      else setAnswerNotice('There is no copied text. Copy the answer in Claude or ChatGPT first.')
+    } catch {
+      setAnswerNotice('This browser wouldn’t allow that. Click in the box and paste the answer there instead.')
+    }
+  }
+
+  async function handleApply() {
+    setApplying(true)
+    try {
+      await onApply(Object.fromEntries(chosen.map(r => [r.key, r.value])))
+      onClose()
+    } catch (e) {
+      setAnswerNotice(e.message || 'The entry could not be updated.')
+      setApplying(false)
+    }
+  }
 
   async function handleShare() {
     // Some apps take the picture but ignore the words, so the question is copied as well.
@@ -58,6 +102,7 @@ export default function AskAiModal({ heading, details, images = [], onClose }) {
   }
 
   async function handleOpen(service) {
+    setAskedOf(service.name)
     const { url, prefilled } = serviceLink(service, prompt)
     let copied = true
     try {
@@ -148,9 +193,41 @@ export default function AskAiModal({ heading, details, images = [], onClose }) {
         </div>
         {notice && <p className="ask-ai-notice" role="status">{notice}</p>}
 
+        <div className="ask-ai-answer">
+          <h4 className="serif">Put the answer in this entry</h4>
+          <p>Copy the answer in Claude or ChatGPT (the summary box at the end is enough), then come back here.</p>
+          <button type="button" className="btn btn-outline" onClick={handlePaste}>Paste answer</button>
+          <div className="field" style={{ marginTop: 10 }}>
+            <label htmlFor="ask-ai-answer">Answer</label>
+            <textarea id="ask-ai-answer" value={answer} onChange={e => takeAnswer(e.target.value)} style={{ minHeight: 70 }} />
+          </div>
+          {answerNotice && <p className="ask-ai-notice" role="status">{answerNotice}</p>}
+          {result && (
+            <>
+              {!result.structured && <p>No summary box was found, so the whole answer will go into the notes.</p>}
+              {result.rows.map(r => (
+                <label key={r.key} className="ask-ai-result">
+                  <input type="checkbox" checked={isTicked(r)}
+                    onChange={e => setChanged(prev => ({ ...prev, [r.key]: e.target.checked }))} />
+                  <span>
+                    <strong>{r.label}</strong>
+                    <span className="ask-ai-value">{r.shown}</span>
+                    {r.now && <span className="ask-ai-now">Replaces: {r.now}</span>}
+                  </span>
+                </label>
+              ))}
+              {result.rows.length === 0 && <p>There is nothing new in this answer.</p>}
+            </>
+          )}
+        </div>
+
         <div className="modal-actions">
-          <span />
           <button type="button" className="btn btn-outline" onClick={onClose}>Close</button>
+          {result && (
+            <button type="button" className="btn" onClick={handleApply} disabled={!chosen.length || applying}>
+              {applying ? 'Saving…' : applyLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>,

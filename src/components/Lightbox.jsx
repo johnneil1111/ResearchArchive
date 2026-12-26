@@ -5,7 +5,7 @@ import { isTouchDevice, prepareForGallery, saveToGallery } from '../lib/askAi'
 import AskAiModal from './AskAiModal'
 import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
-export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditImage, onSaved, onClose }) {
+export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditImage, onSaved, onItemUpdated, onAsk, onClose }) {
   // The lightbox itself always shows the full-resolution original — thumbnail_path
   // is only ever used for the board grid, never here.
   const [url, setUrl] = useState(preloadedUrl || null)
@@ -31,6 +31,22 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
       setTimeout(() => setNotice(''), 4000)
     }
     setWorking('')
+  }
+
+  // Saves the chosen parts of an answer straight into this item.
+  async function applyAnswer(values) {
+    const { data, error } = await db.from('items').update({
+      subject: values.subject,
+      title: values.title,
+      location: values.location,
+      notes: values.notes,
+      ocr_text: values.ocr,
+      ...(values.date ? { date_precise: values.date.precise, date_estimated_year: values.date.year } : {}),
+    }).eq('id', item.id).select().single()
+    if (error) throw error
+    onItemUpdated?.(data)
+    setNotice('The answer has been saved in this entry.')
+    setTimeout(() => setNotice(''), 5000)
   }
 
   async function handleSaveToGallery() {
@@ -133,7 +149,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         <button
           className="btn btn-outline"
           style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
-          onClick={(e) => { e.stopPropagation(); setAsking(true) }}
+          onClick={(e) => { e.stopPropagation(); if (onAsk) onAsk(); else setAsking(true) }}
         >
           Ask AI
         </button>
@@ -259,6 +275,16 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
             ['Text read from the image', item.ocr_text],
           ]}
           images={item.file_type === 'image' && item.file_path ? [{ path: item.file_path, label: 'This picture' }] : []}
+          fields={[
+            { key: 'subject', label: 'Subject', hint: 'the main person, place or thing shown', current: item.subject },
+            { key: 'title', label: 'Title', hint: 'a short descriptive title', current: item.title },
+            { key: 'date', label: 'Date', hint: 'YYYY-MM-DD if known exactly, otherwise about YYYY', kind: 'date', current: item.date_precise || (item.date_estimated_year ? `about ${item.date_estimated_year}` : '') },
+            { key: 'location', label: 'Location', hint: 'place shown or place of publication', current: item.location },
+            ...(item.file_type === 'image' ? [{ key: 'ocr', current: item.ocr_text }] : []),
+          ]}
+          notes={item.notes}
+          applyLabel="Save to this entry"
+          onApply={applyAnswer}
           onClose={() => setAsking(false)}
         />
       )}

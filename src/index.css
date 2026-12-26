@@ -697,3 +697,10 @@ button {
 .ask-ai-share { width: 100%; padding: 12px 14px; margin-bottom: 10px; }
 .ask-ai .btn:disabled { opacity: 0.5; cursor: default; }
 .ask-ai-notice { font-size: 13px; margin: 0; }
+.ask-ai-answer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ask-ai-answer h4 { margin: 0 0 4px; font-size: 16px; }
+.ask-ai-answer p { font-size: 13px; margin: 0 0 10px; }
+.ask-ai-result { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.ask-ai-result > span { min-width: 0; flex: 1; }
+.ask-ai-value { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow-y: auto; }
+.ask-ai-now { display: block; font-size: 12px; color: var(--slate); margin-top: 2px; }
