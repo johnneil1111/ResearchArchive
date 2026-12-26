@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { db, BUCKET, getSignedUrl } from '../lib/db'
+import { db, getSignedUrl } from '../lib/db'
 import { shareOrDownloadFile, downloadFile } from '../lib/shareFile'
 import { isTouchDevice, prepareForGallery, saveToGallery } from '../lib/askAi'
 import AskAiModal from './AskAiModal'
-import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
+import { saveEditedVersion } from '../lib/versions'
 
 export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditImage, onSaved, onItemUpdated, onAsk, onClose }) {
   // The lightbox itself always shows the full-resolution original — thumbnail_path
@@ -85,40 +85,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
     setWorking('replace')
     setNotice('')
     try {
-      const uid = crypto.randomUUID()
-      const path = `${item.owner_id}/${item.project_id}/${uid}-${file.name}`
-      const { error: uploadErr } = await db.storage.from(BUCKET).upload(path, file)
-      if (uploadErr) throw uploadErr
-
-      let thumbPath = path
-      try {
-        const thumbBlob = await generateThumbnail(file)
-        if (thumbBlob) {
-          const tPath = `${item.owner_id}/${item.project_id}/thumbs/${uid}-thumb.jpg`
-          const { error: thumbErr } = await db.storage.from(BUCKET).upload(tPath, thumbBlob)
-          if (!thumbErr) thumbPath = tPath
-        }
-      } catch { /* thumbnail is a nice-to-have, not required */ }
-
-      const { error: insertErr } = await db.from('items').insert({
-        owner_id: item.owner_id,
-        project_id: item.project_id,
-        folder_id: item.folder_id,
-        title: item.title ? `${item.title} (edited)` : 'Edited image',
-        subject: item.subject,
-        location: item.location,
-        date_precise: item.date_precise,
-        date_estimated_year: item.date_estimated_year,
-        version_type: 'modified',
-        parent_item_id: item.id,
-        file_path: path,
-        file_type: 'image',
-        thumbnail_path: thumbPath,
-        original_filename: file.name,
-        tags: item.tags || [],
-        image_quality: await estimateImageQuality(file).catch(() => null),
-      })
-      if (insertErr) throw insertErr
+      await saveEditedVersion(item, file)
       onSaved?.()
       onClose()
     } catch (e) {
@@ -285,6 +252,11 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
           notes={item.notes}
           applyLabel="Save to this entry"
           onApply={applyAnswer}
+          onSaveEdited={async (file, { note, suffix }) => {
+            await saveEditedVersion(item, file, { title: `${item.title || item.subject || 'Image'} (${suffix})`, notes: note })
+            onSaved?.()
+            setNotice('Saved as a new version, linked to this one.')
+          }}
           onClose={() => setAsking(false)}
         />
       )}

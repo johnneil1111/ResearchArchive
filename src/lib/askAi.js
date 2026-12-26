@@ -31,9 +31,9 @@ export const QUICK_QUESTIONS = [
 ]
 
 export const AI_SERVICES = [
-  { name: 'Claude', link: q => `https://claude.ai/new${q ? `?q=${q}` : ''}` },
+  { name: 'Claude', editsPictures: false, link: q => `https://claude.ai/new${q ? `?q=${q}` : ''}` },
   // "prompt" rather than "q": "q" can send the question at once, before the picture is pasted in.
-  { name: 'ChatGPT', link: q => `https://chatgpt.com/${q ? `?prompt=${q}` : ''}` },
+  { name: 'ChatGPT', editsPictures: true, link: q => `https://chatgpt.com/${q ? `?prompt=${q}` : ''}` },
 ]
 
 /** True on phones and tablets, where the share sheet is the way into other apps. */

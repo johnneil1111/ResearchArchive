@@ -458,6 +458,15 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
           firstImage={asking === true ? undefined : asking}
           applyLabel="Fill in this entry"
           onApply={applyAnswer}
+          onSaveEdited={async (file, { note, suffix }, path) => {
+            const source = files.find(f => f.file_path === path)
+            const [added] = await uploadLocationFiles({ ownerId, locationId: bio.id, files: [file], startOrder: files.length })
+            const caption = `${source?.caption || name} (${suffix}). ${note}`
+            await db.from('location_files').update({ caption }).eq('id', added.id)
+            setFiles(prev => [...prev, { ...added, caption }])
+            setNotice('The edited picture has been added under Photos & files.')
+            onChanged?.()
+          }}
           onClose={() => setAsking(false)}
         />
       )}

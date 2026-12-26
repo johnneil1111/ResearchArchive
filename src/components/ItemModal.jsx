@@ -4,6 +4,7 @@ import { db, BUCKET, getSignedUrl } from '../lib/db'
 import { regenerateTextDocx, exportFigureList } from '../lib/docxExport'
 import { shareOrDownloadFile } from '../lib/shareFile'
 import SaveToOneDriveModal from './SaveToOneDriveModal'
+import { saveEditedVersion } from '../lib/versions'
 import AskAiModal from './AskAiModal'
 import ExpandableTextField from './ExpandableTextField'
 
@@ -653,6 +654,11 @@ export default function ItemModal({
           notes={notes}
           applyLabel="Fill in this entry"
           onApply={applyAnswer}
+          onSaveEdited={async (file, { note, suffix }) => {
+            await saveEditedVersion(item, file, { title: `${title || subject || 'Image'} (${suffix})`, notes: note })
+            onItemsChanged?.()
+            setExportNotice('The edited picture is saved as a new version, linked to this item.')
+          }}
           onClose={() => setAsking(false)}
         />
       )}

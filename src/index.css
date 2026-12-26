@@ -704,3 +704,8 @@ button {
 .ask-ai-result > span { min-width: 0; flex: 1; }
 .ask-ai-value { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow-y: auto; }
 .ask-ai-now { display: block; font-size: 12px; color: var(--slate); margin-top: 2px; }
+.ask-ai-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.ask-ai-compare figure { margin: 0; min-width: 0; }
+.ask-ai-compare img { display: block; width: 100%; max-height: 46vh; object-fit: contain; background: #D8D2C2; border-radius: 5px; }
+.ask-ai-compare figcaption { font-size: 12px; color: var(--slate); margin-top: 4px; text-align: center; }
+.ask-ai-edits { display: flex; flex-wrap: wrap; gap: 4px 18px; }

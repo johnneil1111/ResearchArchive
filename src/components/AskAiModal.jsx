@@ -4,16 +4,20 @@ import { getSignedUrl } from '../lib/db'
 import {
   AI_SERVICES, QUICK_QUESTIONS, buildPrompt, copyImage, isTouchDevice, prepareImage, serviceLink,
 } from '../lib/askAi'
+import { editRequest } from '../lib/faithfulEdit'
+import EditedPicture from './EditedPicture'
 import { answerLayout, readAnswer } from '../lib/aiAnswer'
 
 /**
  * heading: what the entry is; details: [[label, value, maxLength?], …];
  * images: [{ path, label }] — the pictures that can go with the question.
  * fields: [{ key, label, hint, kind, current }] — boxes the answer can fill in.
+ * onSaveEdited(file, { note, suffix }) keeps an edited picture as a new version.
  * onApply({ key: value, … }) puts the chosen parts of an answer into the entry.
  */
-export default function AskAiModal({ heading, details, images = [], fields = [], notes = '', firstImage, applyLabel, onApply, onClose }) {
+export default function AskAiModal({ heading, details, images = [], fields = [], notes = '', firstImage, applyLabel, onApply, onSaveEdited, onClose }) {
   const [question, setQuestion] = useState('')
+  const [edits, setEdits] = useState(null) // { crop, clarify, colour } while asking for an edited picture
   const [includeDetails, setIncludeDetails] = useState(true)
   const [imagePath, setImagePath] = useState(firstImage || images[0]?.path || '')
   const [image, setImage] = useState(null) // { file, png } once ready
@@ -48,14 +52,21 @@ export default function AskAiModal({ heading, details, images = [], fields = [],
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
-  const prompt = buildPrompt(question, details, includeDetails, answerLayout(fields))
+  const prompt = edits ? question.trim() : buildPrompt(question, details, includeDetails, answerLayout(fields))
   const result = answer.trim() ? readAnswer(answer, fields, notes, askedOf || 'Claude or ChatGPT') : null
   const isTicked = r => changed[r.key] ?? r.ticked
   const chosen = result ? result.rows.filter(isTicked) : []
   const waiting = Boolean(imagePath) && !image && !imageError
-  const canSend = Boolean(question.trim()) && !waiting
+  const canSend = Boolean(question.trim()) && !waiting && (!edits || (Boolean(image) && Object.values(edits).some(Boolean)))
   const shareData = image ? { files: [image.file], text: prompt } : { text: prompt }
   const showShare = isTouchDevice() && Boolean(navigator.canShare?.(shareData))
+
+  function chooseEdits(next) {
+    setEdits(next)
+    setQuestion(editRequest(next))
+    setNotice('')
+    if (!imagePath) setImagePath(firstImage || images[0].path)
+  }
 
   function takeAnswer(text) {
     setChanged({})
@@ -142,11 +153,28 @@ export default function AskAiModal({ heading, details, images = [], fields = [],
 
         <div className="ask-ai-row">
           {QUICK_QUESTIONS.filter(q => !q.needsImage || images.length > 0).map(q => (
-            <button key={q.label} type="button" className="btn btn-outline ask-ai-small" onClick={() => setQuestion(q.text)}>
+            <button key={q.label} type="button" className="btn btn-outline ask-ai-small" onClick={() => { setEdits(null); setQuestion(q.text) }}>
               {q.label}
             </button>
           ))}
+          {onSaveEdited && images.length > 0 && (
+            <button type="button" className="btn btn-outline ask-ai-small"
+              onClick={() => chooseEdits({ crop: true, clarify: true, colour: false })}>
+              Improve picture
+            </button>
+          )}
         </div>
+
+        {edits && (
+          <div className="ask-ai-edits">
+            {[['crop', 'Crop'], ['clarify', 'Clarify'], ['colour', 'Add natural colour']].map(([key, label]) => (
+              <label key={key} className="ask-ai-check">
+                <input type="checkbox" checked={edits[key]} onChange={e => chooseEdits({ ...edits, [key]: e.target.checked })} />
+                {label}
+              </label>
+            ))}
+          </div>
+        )}
 
         <div className="field">
           <label htmlFor="ask-ai-question">Your question</label>
@@ -159,17 +187,18 @@ export default function AskAiModal({ heading, details, images = [], fields = [],
             <label htmlFor="ask-ai-picture">Picture to send</label>
             <select id="ask-ai-picture" value={imagePath} onChange={e => setImagePath(e.target.value)}>
               {images.map((im, i) => <option key={im.path} value={im.path}>{im.label || `Picture ${i + 1}`}</option>)}
-              <option value="">No picture</option>
+              {!edits && <option value="">No picture</option>}
             </select>
             {imageError && <span className="login-error">The picture couldn’t be loaded, so only the question will go.</span>}
           </div>
         )}
 
-        <label className="ask-ai-check">
+        {!edits && <label className="ask-ai-check">
           <input type="checkbox" checked={includeDetails} onChange={e => setIncludeDetails(e.target.checked)} />
           Include this entry’s details and notes
-        </label>
-        {includeDetails && question.trim() && (
+        </label>}
+        {edits && <p className="ask-ai-notice" style={{ marginBottom: 12 }}>ChatGPT only: Claude can look at photographs but can’t edit them.</p>}
+        {!edits && includeDetails && question.trim() && (
           <details className="ask-ai-preview">
             <summary>See exactly what will be sent</summary>
             <div>{prompt}</div>
@@ -178,11 +207,11 @@ export default function AskAiModal({ heading, details, images = [], fields = [],
 
         {showShare && (
           <button type="button" className="btn ask-ai-share" onClick={handleShare} disabled={!canSend}>
-            {waiting ? 'Getting the picture ready…' : 'Share to the Claude or ChatGPT app'}
+            {waiting ? 'Getting the picture ready…' : edits ? 'Share to the ChatGPT app' : 'Share to the Claude or ChatGPT app'}
           </button>
         )}
         <div className="ask-ai-row">
-          {AI_SERVICES.map(s => (
+          {AI_SERVICES.filter(s => !edits || s.editsPictures).map(s => (
             <button key={s.name} type="button" className={showShare ? 'btn btn-outline' : 'btn'}
               onClick={() => handleOpen(s)} disabled={!canSend}>
               {waiting && !showShare ? 'Getting ready…' : `Open ${s.name}`}
@@ -193,6 +222,10 @@ export default function AskAiModal({ heading, details, images = [], fields = [],
         </div>
         {notice && <p className="ask-ai-notice" role="status">{notice}</p>}
 
+        {edits && imagePath ? (
+          <EditedPicture imagePath={imagePath} wants={edits} onDone={onClose}
+            onSave={(file, info) => onSaveEdited(file, info, imagePath)} />
+        ) : (
         <div className="ask-ai-answer">
           <h4 className="serif">Put the answer in this entry</h4>
           <p>Copy the answer in Claude or ChatGPT (the summary box at the end is enough), then come back here.</p>
@@ -220,10 +253,11 @@ export default function AskAiModal({ heading, details, images = [], fields = [],
             </>
           )}
         </div>
+        )}
 
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onClose}>Close</button>
-          {result && (
+          {result && !edits && (
             <button type="button" className="btn" onClick={handleApply} disabled={!chosen.length || applying}>
               {applying ? 'Saving…' : applyLabel}
             </button>
