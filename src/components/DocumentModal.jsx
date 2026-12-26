@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import '../documents.css'
 import { db } from '../lib/db'
+import AskAiModal from './AskAiModal'
 import {
   DOC_TYPES, formatSize, openDocument, downloadDocument, getDocumentText,
 } from '../lib/documents'
@@ -18,6 +19,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
   const [notes, setNotes] = useState(doc.notes || '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [askText, setAskText] = useState(null) // null | 'loading' | { text } — open once loaded
   const [preview, setPreview] = useState(null) // null | 'loading' | text
 
   const typeOptions = [...new Set([...DOC_TYPES, doc.doc_type].filter(Boolean))]
@@ -52,6 +54,11 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
     await db.from('documents').delete().eq('id', doc.id)
     onChanged?.()
     onClose()
+  }
+
+  async function openAsk() {
+    setAskText('loading')
+    try { setAskText({ text: (await getDocumentText(doc)) || '' }) } catch { setAskText({ text: '' }) }
   }
 
   async function showPreview() {
@@ -157,11 +164,29 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
         <div className="modal-actions">
           <button className="btn btn-outline" style={{ color: 'var(--rust)', borderColor: 'var(--rust)' }} onClick={remove}>Delete document</button>
           <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-outline" onClick={openAsk} disabled={askText === 'loading'}>Ask AI</button>
             <button className="btn btn-outline" onClick={onClose}>Cancel</button>
             <button className="btn" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </div>
       </div>
+
+      {askText && askText !== 'loading' && (
+        <AskAiModal
+          heading={[subject, title].filter(Boolean).join(' — ') || doc.original_filename}
+          details={[
+            ['Subject', subject],
+            ['Title', title],
+            ['Author', author],
+            ['Type', docType],
+            ['Date', datePrecise || (year ? `about ${year}` : '')],
+            ['Location', location],
+            ['Notes', notes],
+            ['Document text', askText.text, 12000],
+          ]}
+          onClose={() => setAskText(null)}
+        />
+      )}
     </div>
   )
 }

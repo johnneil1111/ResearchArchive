@@ -681,3 +681,19 @@ button {
   .bulk-hint { display: none; }
   .bulk-select { flex: 1 1 140px; }
 }
+
+/* ---- Ask Claude or ChatGPT ---- */
+.ask-ai { max-width: 560px; }
+.ask-ai-heading { margin: 0 0 14px; font-size: 13px; color: var(--slate); }
+.ask-ai-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.ask-ai-small { font-size: 12px; padding: 7px 10px; }
+.ask-ai-check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 10px; }
+.ask-ai-preview { font-size: 12.5px; margin-bottom: 14px; }
+.ask-ai-preview summary { cursor: pointer; color: var(--slate); }
+.ask-ai-preview div {
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; margin-top: 6px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper);
+}
+.ask-ai-share { width: 100%; padding: 12px 14px; margin-bottom: 10px; }
+.ask-ai .btn:disabled { opacity: 0.5; cursor: default; }
+.ask-ai-notice { font-size: 13px; margin: 0; }

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { db, getSignedUrl } from '../lib/db'
 import { safeSearchTerm } from '../lib/biographies'
 import { uploadLocationFiles, deleteLocationFile, deleteLocation } from '../lib/locations'
+import AskAiModal from './AskAiModal'
+import PhotoViewer from './PhotoViewer'
 
 const smallBtn = { padding: '3px 8px', fontSize: 11 }
 const dangerBtn = { ...smallBtn, color: 'var(--rust)', borderColor: 'var(--rust)' }
@@ -41,6 +43,8 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [viewingFile, setViewingFile] = useState(null)
 
   // ---- load attached files and linked items once the person exists ----
   async function loadFiles(id) {
@@ -169,6 +173,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
   }
 
   async function openFile(file) {
+    if (file.file_type === 'image') { setViewingFile(file); return }
     const url = await getSignedUrl(file.file_path)
     if (url) window.open(url, '_blank', 'noopener')
   }
@@ -400,11 +405,33 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
             )}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
+            {bio?.id && <button className="btn btn-outline" onClick={() => setAsking(true)}>Ask AI</button>}
             <button className="btn btn-outline" onClick={onClose} disabled={uploading}>Close</button>
             <button className="btn" onClick={handleSave} disabled={saving || uploading}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </div>
       </div>
+
+      {viewingFile && <PhotoViewer file={viewingFile} ownerName={name} onClose={() => setViewingFile(null)} />}
+      {asking && (
+        <AskAiModal
+          heading={name}
+          details={[
+            ['Name', name],
+            ['Other names', aka],
+            ['Type', placeType],
+            ['Address', [address, area].filter(Boolean).join(', ')],
+            ['Opened', opened],
+            ['Closed', closed],
+            ['Status', status],
+            ['Notes', notes, 3000],
+          ]}
+          images={files.filter(f => f.file_type === 'image')
+            .sort((a, b) => (b.id === portraitId) - (a.id === portraitId))
+            .map(f => ({ path: f.file_path, label: f.caption || f.original_filename }))}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </div>
   )
 }

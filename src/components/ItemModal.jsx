@@ -4,6 +4,7 @@ import { db, BUCKET, getSignedUrl } from '../lib/db'
 import { regenerateTextDocx, exportFigureList } from '../lib/docxExport'
 import { shareOrDownloadFile } from '../lib/shareFile'
 import SaveToOneDriveModal from './SaveToOneDriveModal'
+import AskAiModal from './AskAiModal'
 import ExpandableTextField from './ExpandableTextField'
 
 export default function ItemModal({
@@ -34,6 +35,7 @@ export default function ItemModal({
   const [replaceError, setReplaceError] = useState('')
   const [sending, setSending] = useState(false)
   const [sendNotice, setSendNotice] = useState('')
+  const [asking, setAsking] = useState(false)
   const [showSaveToOneDrive, setShowSaveToOneDrive] = useState(false)
   const [exportingDoc, setExportingDoc] = useState('') // '' | 'download' | 'send'
   const [exportNotice, setExportNotice] = useState('')
@@ -575,6 +577,9 @@ export default function ItemModal({
         )}
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+          <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => setAsking(true)}>
+            Ask AI
+          </button>
           <button type="button" className="btn-outline btn" style={{ fontSize: 12, padding: '6px 10px' }} onClick={copyCitation}>
             {citationCopied ? 'Copied!' : 'Copy citation'}
           </button>
@@ -610,6 +615,24 @@ export default function ItemModal({
           </div>
         </div>
       </div>
+
+      {asking && (
+        <AskAiModal
+          heading={[subject, title].filter(Boolean).join(' — ') || 'Untitled item'}
+          details={[
+            ['Subject', subject],
+            ['Title', title],
+            ['Date', datePrecise || (dateEstYear ? `about ${dateEstYear}` : '')],
+            ['Location', location],
+            ['People', linkedPeople.map(b => b.name).join(', ')],
+            ['Notes', notes],
+            ['Text read from the image', ocrText],
+            ['Document text', isDocument ? bodyText : '', 12000],
+          ]}
+          images={item.file_type === 'image' && item.file_path ? [{ path: item.file_path, label: 'This picture' }] : []}
+          onClose={() => setAsking(false)}
+        />
+      )}
 
       {showSaveToOneDrive && (
         <SaveToOneDriveModal

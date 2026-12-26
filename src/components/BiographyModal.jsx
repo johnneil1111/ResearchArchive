@@ -3,6 +3,8 @@ import { db, getSignedUrl } from '../lib/db'
 import {
   uploadBiographyFiles, deleteBiographyFile, deleteBiography, safeSearchTerm,
 } from '../lib/biographies'
+import AskAiModal from './AskAiModal'
+import PhotoViewer from './PhotoViewer'
 
 const smallBtn = { padding: '3px 8px', fontSize: 11 }
 const dangerBtn = { ...smallBtn, color: 'var(--rust)', borderColor: 'var(--rust)' }
@@ -47,6 +49,8 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [viewingFile, setViewingFile] = useState(null)
 
   // ---- load attached files and linked items once the person exists ----
   async function loadFiles(id) {
@@ -202,6 +206,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
   }
 
   async function openFile(file) {
+    if (file.file_type === 'image') { setViewingFile(file); return }
     const url = await getSignedUrl(file.file_path)
     if (url) window.open(url, '_blank', 'noopener')
   }
@@ -489,11 +494,31 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
             )}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
+            {bio?.id && <button className="btn btn-outline" onClick={() => setAsking(true)}>Ask AI</button>}
             <button className="btn btn-outline" onClick={onClose} disabled={uploading}>Close</button>
             <button className="btn" onClick={handleSave} disabled={saving || uploading}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </div>
       </div>
+
+      {viewingFile && <PhotoViewer file={viewingFile} ownerName={name} onClose={() => setViewingFile(null)} />}
+      {asking && (
+        <AskAiModal
+          heading={name}
+          details={[
+            ['Name', name],
+            ['Also known as', aka],
+            ['Born', [dob || (birthYear ? `about ${birthYear}` : ''), pob].filter(Boolean).join(', ')],
+            ['Died', [dod || (deathYear ? `about ${deathYear}` : ''), pod].filter(Boolean).join(', ')],
+            ['Active', [activeFrom, activeTo].filter(Boolean).join(' to ') || activeDecade],
+            ['Notes', notes, 3000],
+          ]}
+          images={files.filter(f => f.file_type === 'image')
+            .sort((a, b) => (b.id === portraitId) - (a.id === portraitId))
+            .map(f => ({ path: f.file_path, label: f.caption || f.original_filename }))}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </div>
   )
 }

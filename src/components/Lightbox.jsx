@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { db, BUCKET, getSignedUrl } from '../lib/db'
 import { shareOrDownloadFile, downloadFile } from '../lib/shareFile'
+import { isTouchDevice, prepareForGallery, saveToGallery } from '../lib/askAi'
+import AskAiModal from './AskAiModal'
 import { generateThumbnail, estimateImageQuality } from '../lib/fileTools'
 
 export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditImage, onSaved, onClose }) {
   // The lightbox itself always shows the full-resolution original — thumbnail_path
   // is only ever used for the board grid, never here.
   const [url, setUrl] = useState(preloadedUrl || null)
-  const [working, setWorking] = useState('') // '' | 'download' | 'send' | 'replace'
+  const [working, setWorking] = useState('') // '' | 'download' | 'send' | 'gallery' | 'replace'
   const [notice, setNotice] = useState('')
   const [natural, setNatural] = useState(null) // the picture's own { w, h }, once loaded
+  const [asking, setAsking] = useState(false)
   const replaceInputRef = useRef(null)
+  const galleryFileRef = useRef(null) // kept, so a second tap can save at once
 
   useEffect(() => {
     if (!preloadedUrl && item.file_path) getSignedUrl(item.file_path).then(setUrl)
@@ -25,6 +29,21 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
     } catch {
       setNotice('Could not download the file.')
       setTimeout(() => setNotice(''), 4000)
+    }
+    setWorking('')
+  }
+
+  async function handleSaveToGallery() {
+    if (!url) return
+    setWorking('gallery')
+    setNotice('')
+    try {
+      galleryFileRef.current ||= await prepareForGallery(url, item.original_filename || item.title || item.subject)
+      const result = await saveToGallery(galleryFileRef.current)
+      if (result === 'tap-again') setNotice('The picture is ready. Tap Save to gallery once more.')
+      if (result === 'downloaded') setNotice('Saved. Look in your gallery, under Downloads.')
+    } catch {
+      setNotice('Could not save the picture.')
     }
     setWorking('')
   }
@@ -111,6 +130,23 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
       <div className="lightbox-toolbar" style={{
         alignSelf: 'stretch', flexShrink: 0, display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end', marginBottom: 12,
       }}>
+        <button
+          className="btn btn-outline"
+          style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
+          onClick={(e) => { e.stopPropagation(); setAsking(true) }}
+        >
+          Ask AI
+        </button>
+        {item.file_type === 'image' && isTouchDevice() && (
+          <button
+            className="btn btn-outline"
+            style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
+            onClick={(e) => { e.stopPropagation(); handleSaveToGallery() }}
+            disabled={!url || working === 'gallery'}
+          >
+            {working === 'gallery' ? 'Saving…' : 'Save to gallery'}
+          </button>
+        )}
         {item.file_type === 'image' && onEditImage && (
           <button
             className="btn btn-outline"
@@ -136,7 +172,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         >
           {working === 'send' ? 'Preparing…' : 'Send'}
         </button>
-        {item.file_type !== 'video' && (
+        {item.file_type !== 'video' && onSaved && (
         <button
           className="btn btn-outline"
           style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
@@ -153,6 +189,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
           style={{ display: 'none' }}
           onChange={e => { const f = e.target.files?.[0]; if (f) handleReplaceWithEditedFile(f); e.target.value = '' }}
         />
+        {onEditMetadata && (
         <button
           className="btn btn-outline"
           style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
@@ -160,6 +197,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
         >
           Edit metadata
         </button>
+        )}
         <button
           className="btn btn-outline"
           style={{ background: 'transparent', color: '#F2EEE4', borderColor: '#F2EEE4' }}
@@ -202,12 +240,28 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
           ? <><strong>{item.subject}</strong>{item.title ? ` — ${item.title}` : ''}</>
           : (item.title || 'Untitled item')}
       </p>
-      {item.file_type !== 'video' && (
+      {item.file_type !== 'video' && onSaved && (
         <p style={{ color: '#8C8A7E', margin: '4px 0 0', fontSize: 11.5, textAlign: 'center', flexShrink: 0 }}>
           Download, edit in your photo editor app, then use "Bring back edited photo" to save the result here as a new version.
         </p>
       )}
       {notice && <p style={{ color: '#D8D2C2', marginTop: 4, fontSize: 12.5 }}>{notice}</p>}
+
+      {asking && (
+        <AskAiModal
+          heading={[item.subject, item.title].filter(Boolean).join(' — ') || 'Untitled item'}
+          details={[
+            ['Subject', item.subject],
+            ['Title', item.title],
+            ['Date', item.date_precise || (item.date_estimated_year ? `about ${item.date_estimated_year}` : '')],
+            ['Location', item.location],
+            ['Notes', item.notes],
+            ['Text read from the image', item.ocr_text],
+          ]}
+          images={item.file_type === 'image' && item.file_path ? [{ path: item.file_path, label: 'This picture' }] : []}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </div>
   )
 }
