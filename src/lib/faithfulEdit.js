@@ -247,7 +247,7 @@ This is historical evidence, so please keep to these rules:
 - Do not rotate, stretch or extend the picture, or add borders or text.`
 }
 
-/** What was done, for the new version's notes. */
+/** What was done, for the new version's sources. */
 export function editNote({ crop, clarify: clear, colour }, usedOriginalDetail) {
   const done = [crop && 'cropped', clear && 'clarified', colour && 'coloured'].filter(Boolean).join(', ')
   const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })

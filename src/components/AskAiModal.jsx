@@ -15,7 +15,7 @@ import { answerLayout, readAnswer } from '../lib/aiAnswer'
  * onSaveEdited(file, { note, suffix }) keeps an edited picture as a new version.
  * onApply({ key: value, … }) puts the chosen parts of an answer into the entry.
  */
-export default function AskAiModal({ heading, details, images = [], fields = [], notes = '', firstImage, applyLabel, onApply, onSaveEdited, onClose }) {
+export default function AskAiModal({ heading, details, images = [], fields = [], notes = '', sources = '', firstImage, applyLabel, onApply, onSaveEdited, onClose }) {
   const [question, setQuestion] = useState('')
   const [edits, setEdits] = useState(null) // { crop, clarify, colour } while asking for an edited picture
   const [includeDetails, setIncludeDetails] = useState(true)
@@ -53,7 +53,7 @@ export default function AskAiModal({ heading, details, images = [], fields = [],
   }, [onClose])
 
   const prompt = edits ? question.trim() : buildPrompt(question, details, includeDetails, answerLayout(fields))
-  const result = answer.trim() ? readAnswer(answer, fields, notes, askedOf || 'Claude or ChatGPT') : null
+  const result = answer.trim() ? readAnswer(answer, fields, notes, sources, askedOf || 'Claude or ChatGPT') : null
   const isTicked = r => changed[r.key] ?? r.ticked
   const chosen = result ? result.rows.filter(isTicked) : []
   const waiting = Boolean(imagePath) && !image && !imageError

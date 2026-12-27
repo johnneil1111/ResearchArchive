@@ -119,7 +119,7 @@ function csvEscape(value) {
 export function buildProjectCsv(items, folderNameById, itemTitleById) {
   const headers = [
     'Folder', 'Title', 'Subject', 'Location', 'Date', 'Version type',
-    'Linked source', 'Tags', 'Notes', 'OCR text', 'File name',
+    'Linked source', 'Tags', 'Notes', 'Sources and accuracy', 'OCR text', 'File name',
   ]
   const rows = [headers]
   for (const item of items) {
@@ -134,6 +134,7 @@ export function buildProjectCsv(items, folderNameById, itemTitleById) {
       item.parent_item_id ? (itemTitleById[item.parent_item_id] || '') : '',
       (item.tags || []).join('; '),
       item.notes || '',
+      item.source_notes || '',
       item.ocr_text || '',
       item.original_filename || '',
     ])

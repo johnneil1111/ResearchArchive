@@ -31,6 +31,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
   const [opened, setOpened] = useState(location?.date_opened || '')
   const [closed, setClosed] = useState(location?.date_closed || '')
   const [notes, setNotes] = useState(location?.notes || '')
+  const [sources, setSources] = useState(location?.source_notes || '')
   const [tags, setTags] = useState((location?.tags || []).join(', '))
   const [projectId, setProjectId] = useState(location?.project_id || '')
   const [portraitId, setPortraitId] = useState(location?.portrait_file_id || null)
@@ -77,6 +78,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
       date_opened: String(opened).trim() || null,
       date_closed: String(closed).trim() || null,
       notes: notes || null,
+      source_notes: sources || null,
       tags: tags.split(',').map(t => t.trim()).filter(Boolean),
       project_id: projectId || null,
       portrait_file_id: portraitId || null,
@@ -111,6 +113,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
     if (values.closed) setClosed(values.closed)
     if (values.status) setStatus(values.status)
     if (values.notes) setNotes(values.notes)
+    if (values.sources) setSources(values.sources)
     setAnswerFilled(true)
   }
 
@@ -277,7 +280,12 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
         <div className="field">
           <label>Description</label>
           <textarea value={notes} onChange={e => setNotes(e.target.value)} style={{ minHeight: 160 }}
-            placeholder="History, people, sources, open questions…" />
+            placeholder="History, people, open questions…" />
+        </div>
+
+        <div className="field">
+          <label>Sources and accuracy — citations, where it came from, assumptions</label>
+          <textarea value={sources} onChange={e => setSources(e.target.value)} style={{ minHeight: 90 }} />
         </div>
 
         <div className="field-row">
@@ -441,6 +449,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
             ['Closed', closed],
             ['Status', status],
             ['Notes', notes, 3000],
+            ['Sources so far', sources],
           ]}
           images={files.filter(f => f.file_type === 'image')
             .sort((a, b) => (b.id === portraitId) - (a.id === portraitId))
@@ -455,6 +464,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
             { key: 'status', label: 'Status', hint: 'what it is now', current: status },
           ]}
           notes={notes}
+          sources={sources}
           firstImage={asking === true ? undefined : asking}
           applyLabel="Fill in this entry"
           onApply={applyAnswer}

@@ -30,7 +30,7 @@ const DEFAULTS = {
   items: () => ({
     project_id: null, folder_id: null, title: null, subject: null, location: null,
     date_precise: null, date_estimated_year: null, version_type: 'original', parent_item_id: null,
-    file_path: null, file_type: null, thumbnail_path: null, notes: null, tags: [],
+    file_path: null, file_type: null, thumbnail_path: null, notes: null, source_notes: null, tags: [],
     ocr_text: null, file_hash: null, phash: null, original_filename: null,
     onedrive_synced_at: null, onedrive_synced_hash: null, sort_order: null,
     body_text: null, linked_image_ids: [], image_quality: null,
@@ -38,20 +38,20 @@ const DEFAULTS = {
   saved_views: () => ({ filters: {} }),
   biographies: () => ({
     also_known_as: null, sort_name: null, date_of_birth: null, birth_year_estimated: null, place_of_birth: null,
-    date_of_death: null, death_year_estimated: null, place_of_death: null, addresses: [], notes: null,
+    date_of_death: null, death_year_estimated: null, place_of_death: null, addresses: [], notes: null, source_notes: null,
     tags: [], portrait_file_id: null, project_id: null,
   }),
   biography_files: () => ({ file_type: null, original_filename: null, caption: null, sort_order: 0 }),
   biography_items: () => ({}),
   locations: () => ({
     also_known_as: null, sort_name: null, address: null, area: null, place_type: null, status: null,
-    date_opened: null, date_closed: null, notes: null, tags: [], portrait_file_id: null, project_id: null, sort_order: null,
+    date_opened: null, date_closed: null, notes: null, source_notes: null, tags: [], portrait_file_id: null, project_id: null, sort_order: null,
   }),
   location_files: () => ({ file_type: null, original_filename: null, caption: null, sort_order: 0 }),
   location_items: () => ({}),
   documents: () => ({
     title: null, subject: null, author: null, doc_type: null, date_precise: null, date_estimated_year: null,
-    location: null, project_ids: [], tags: [], notes: null, file_path: null, file_type: null,
+    location: null, project_ids: [], tags: [], notes: null, source_notes: null, file_path: null, file_type: null,
     original_filename: null, file_size: null, page_count: null, file_hash: null, text_path: null, text_chars: null,
   }),
 }

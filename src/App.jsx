@@ -304,7 +304,7 @@ export default function App() {
         ? db
             .from('biographies')
             .select('*')
-            .or(`name.ilike.%${term}%,also_known_as.ilike.%${term}%,place_of_birth.ilike.%${term}%,place_of_death.ilike.%${term}%,notes.ilike.%${term}%`)
+            .or(`name.ilike.%${term}%,also_known_as.ilike.%${term}%,place_of_birth.ilike.%${term}%,place_of_death.ilike.%${term}%,notes.ilike.%${term}%,source_notes.ilike.%${term}%`)
             .limit(30)
         : Promise.resolve({ data: [] }),
     ])

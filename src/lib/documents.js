@@ -227,7 +227,7 @@ export function searchTerms(q) {
 
 export function metadataText(doc, projectNames = {}) {
   return [
-    doc.title, doc.subject, doc.author, doc.doc_type, doc.location, doc.notes, doc.original_filename,
+    doc.title, doc.subject, doc.author, doc.doc_type, doc.location, doc.notes, doc.source_notes, doc.original_filename,
     ...(doc.tags || []), ...(doc.project_ids || []).map(id => projectNames[id]),
   ].filter(Boolean).join(' ').toLowerCase()
 }

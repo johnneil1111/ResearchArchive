@@ -92,7 +92,7 @@ function shape(table, rows, selectStr) {
 
 const SEARCH_FIELDS = [
   ['title', 4], ['subject', 4], ['location', 2], ['tags', 2],
-  ['notes', 1], ['ocr_text', 1], ['body_text', 1],
+  ['notes', 1], ['source_notes', 1], ['ocr_text', 1], ['body_text', 1],
 ]
 
 function parseSearch(q) {

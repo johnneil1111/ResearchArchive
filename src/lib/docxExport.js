@@ -81,6 +81,7 @@ export async function exportFigureList({ title, items, folderNameById, onProgres
       ['Folder', folderName],
       ['Tags', (item.tags || []).join(', ')],
       ['Notes', item.notes || ''],
+      ['Sources and accuracy', item.source_notes || ''],
     ]
     children.push(new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },

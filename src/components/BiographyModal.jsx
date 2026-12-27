@@ -37,6 +37,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
   const [activeNote, setActiveNote] = useState(biography?.active_note || '')
   const [addresses, setAddresses] = useState(biography?.addresses || [])
   const [notes, setNotes] = useState(biography?.notes || '')
+  const [sources, setSources] = useState(biography?.source_notes || '')
   const [tags, setTags] = useState((biography?.tags || []).join(', '))
   const [projectId, setProjectId] = useState(biography?.project_id || '')
   const [portraitId, setPortraitId] = useState(biography?.portrait_file_id || null)
@@ -110,6 +111,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
         .map(a => ({ address: (a.address || '').trim(), from: (a.from || '').trim(), to: (a.to || '').trim(), note: (a.note || '').trim() }))
         .filter(a => a.address || a.note),
       notes: notes || null,
+      source_notes: sources || null,
       tags: tags.split(',').map(t => t.trim()).filter(Boolean),
       project_id: projectId || null,
       portrait_file_id: portraitId || null,
@@ -142,6 +144,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
     if (values.activeFrom) setActiveFrom(values.activeFrom)
     if (values.activeTo) setActiveTo(values.activeTo)
     if (values.notes) setNotes(values.notes)
+    if (values.sources) setSources(values.sources)
     if (values.born) { setDob(values.born.precise || ''); setBirthYear(values.born.year || '') }
     if (values.died) { setDod(values.died.precise || ''); setDeathYear(values.died.year || '') }
     setAnswerFilled(true)
@@ -366,7 +369,12 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
         <div className="field">
           <label>Notes</label>
           <textarea value={notes} onChange={e => setNotes(e.target.value)} style={{ minHeight: 140 }}
-            placeholder="Career, family, sources, open questions…" />
+            placeholder="Career, family, open questions…" />
+        </div>
+
+        <div className="field">
+          <label>Sources and accuracy — citations, where it came from, assumptions</label>
+          <textarea value={sources} onChange={e => setSources(e.target.value)} style={{ minHeight: 90 }} />
         </div>
 
         <div className="field-row">
@@ -528,6 +536,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
             ['Died', [dod || (deathYear ? `about ${deathYear}` : ''), pod].filter(Boolean).join(', ')],
             ['Active', [activeFrom, activeTo].filter(Boolean).join(' to ') || activeDecade],
             ['Notes', notes, 3000],
+            ['Sources so far', sources],
           ]}
           images={files.filter(f => f.file_type === 'image')
             .sort((a, b) => (b.id === portraitId) - (a.id === portraitId))
@@ -542,6 +551,7 @@ export default function BiographyModal({ biography, ownerId, projects, projectNa
             { key: 'activeTo', label: 'Active to', hint: 'YYYY', kind: 'year', current: activeTo },
           ]}
           notes={notes}
+          sources={sources}
           firstImage={asking === true ? undefined : asking}
           applyLabel="Fill in this entry"
           onApply={applyAnswer}

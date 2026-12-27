@@ -113,7 +113,7 @@ export default function BiographiesView({ biographies, projects = [], loading, e
     }
     if (q) {
       list = list.filter(b =>
-        [b.name, b.also_known_as, b.place_of_birth, b.place_of_death, b.notes, b.active_note, ...(b.tags || []),
+        [b.name, b.also_known_as, b.place_of_birth, b.place_of_death, b.notes, b.source_notes, b.active_note, ...(b.tags || []),
           ...(b.addresses || []).map(a => a.address)]
           .filter(Boolean).some(v => v.toLowerCase().includes(q))
       )

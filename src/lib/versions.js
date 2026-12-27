@@ -2,7 +2,7 @@ import { db, BUCKET } from './db'
 import { generateThumbnail, estimateImageQuality } from './fileTools'
 
 /** Saves an edited picture as a new version linked to the item it came from. The original is left alone. */
-export async function saveEditedVersion(item, file, { title, notes } = {}) {
+export async function saveEditedVersion(item, file, { title, sourceNotes } = {}) {
   const uid = crypto.randomUUID()
   const path = `${item.owner_id}/${item.project_id}/${uid}-${file.name}`
   const { error: uploadErr } = await db.storage.from(BUCKET).upload(path, file)
@@ -35,7 +35,7 @@ export async function saveEditedVersion(item, file, { title, notes } = {}) {
     original_filename: file.name,
     tags: item.tags || [],
     image_quality: await estimateImageQuality(file).catch(() => null),
-    ...(notes ? { notes } : {}),
+    ...(sourceNotes ? { source_notes: sourceNotes } : {}),
   })
   if (insertErr) throw insertErr
 }

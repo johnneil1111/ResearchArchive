@@ -40,6 +40,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
       title: values.title,
       location: values.location,
       notes: values.notes,
+      source_notes: values.sources,
       ocr_text: values.ocr,
       ...(values.date ? { date_precise: values.date.precise, date_estimated_year: values.date.year } : {}),
     }).eq('id', item.id).select().single()
@@ -239,6 +240,7 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
             ['Date', item.date_precise || (item.date_estimated_year ? `about ${item.date_estimated_year}` : '')],
             ['Location', item.location],
             ['Notes', item.notes],
+            ['Sources so far', item.source_notes],
             ['Text read from the image', item.ocr_text],
           ]}
           images={item.file_type === 'image' && item.file_path ? [{ path: item.file_path, label: 'This picture' }] : []}
@@ -250,10 +252,11 @@ export default function Lightbox({ item, preloadedUrl, onEditMetadata, onEditIma
             ...(item.file_type === 'image' ? [{ key: 'ocr', current: item.ocr_text }] : []),
           ]}
           notes={item.notes}
+          sources={item.source_notes}
           applyLabel="Save to this entry"
           onApply={applyAnswer}
           onSaveEdited={async (file, { note, suffix }) => {
-            await saveEditedVersion(item, file, { title: `${item.title || item.subject || 'Image'} (${suffix})`, notes: note })
+            await saveEditedVersion(item, file, { title: `${item.title || item.subject || 'Image'} (${suffix})`, sourceNotes: note })
             onSaved?.()
             setNotice('Saved as a new version, linked to this one.')
           }}

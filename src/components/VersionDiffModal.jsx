@@ -8,6 +8,7 @@ const FIELDS = [
   ['date_precise', 'Precise date'],
   ['date_estimated_year', 'Estimated year'],
   ['notes', 'Notes'],
+  ['source_notes', 'Sources and accuracy'],
 ]
 
 function Pane({ item, url }) {

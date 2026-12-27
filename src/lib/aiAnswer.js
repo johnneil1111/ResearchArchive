@@ -11,11 +11,12 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 /** What the answer should end with. fields: [{ key, label, hint, kind, current }] */
 export function answerLayout(fields) {
   return [
-    'After your answer, finish with a summary in a code block, in exactly the layout below, so that I can copy it back into my archive. Leave out any line you found no evidence for, and begin anything uncertain in the summary with "Assumption:".',
+    'After your answer, finish with a summary in a code block, in exactly the layout below, so that I can copy it back into my archive. Leave out any line you found no evidence for. Keep the summary to a clean narrative: put every source, citation and doubt in the two lines after it.',
     '',
     START,
     ...fields.filter(f => f.key !== 'ocr').map(f => `${f.label}: ${f.hint}`),
     'Summary: the main findings in one or two short paragraphs',
+    'Uncertain: anything you assumed, inferred or could not confirm',
     'Sources: the names and web addresses of your sources',
     ...(fields.some(f => f.key === 'ocr') ? ['Text: the full text in the image, only if I asked you to transcribe it'] : []),
     END,
@@ -75,8 +76,8 @@ function readBlock(text, labels) {
  * Blank boxes are ticked to be filled; ones that already say something
  * different are left for the person to choose.
  */
-export function readAnswer(text, fields, notesNow, from) {
-  const found = readBlock(text, [...fields.filter(f => f.key !== 'ocr').map(f => f.label), 'Summary', 'Sources', 'Text'])
+export function readAnswer(text, fields, notesNow, sourcesNow, from) {
+  const found = readBlock(text, [...fields.filter(f => f.key !== 'ocr').map(f => f.label), 'Summary', 'Uncertain', 'Sources', 'Text'])
   const rows = []
   const extra = []
   if (found) {
@@ -108,16 +109,19 @@ export function readAnswer(text, fields, notesNow, from) {
       }
     }
   }
-  const body = found
-    ? [found.Summary, ...extra, found.Sources && `Sources: ${found.Sources}`].filter(Boolean).join('\n\n')
-    : text.trim()
-  if (body) {
+  // The findings go in the notes; where they came from and any doubts go in the sources box.
+  const add = (before, text) => [(before || '').trimEnd(), text].filter(Boolean).join('\n\n')
+  const body = found ? found.Summary : text.trim()
+  if (body) rows.push({ key: 'notes', label: 'Add to notes', value: add(notesNow, body), shown: body, now: '', ticked: true })
+  if (rows.length || found?.Sources || found?.Uncertain) {
     const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-    const note = `From ${from}, ${date} (not checked):\n${body}`
-    const before = (notesNow || '').trimEnd()
-    rows.push({
-      key: 'notes', label: 'Add to notes', value: before ? `${before}\n\n${note}` : note, shown: note, now: '', ticked: true,
-    })
+    const origin = [
+      `From ${from}, ${date} (not checked).`,
+      ...extra,
+      found?.Uncertain && `Uncertain: ${found.Uncertain}`,
+      found?.Sources && `Sources: ${found.Sources}`,
+    ].filter(Boolean).join('\n')
+    rows.push({ key: 'sources', label: 'Add to sources and accuracy', value: add(sourcesNow, origin), shown: origin, now: '', ticked: true })
   }
   return { structured: Boolean(found), rows }
 }

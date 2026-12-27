@@ -17,6 +17,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
   const [projectIds, setProjectIds] = useState(doc.project_ids || [])
   const [tags, setTags] = useState((doc.tags || []).join(', '))
   const [notes, setNotes] = useState(doc.notes || '')
+  const [sources, setSources] = useState(doc.source_notes || '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [askText, setAskText] = useState(null) // null | 'loading' | { text } — open once loaded
@@ -43,6 +44,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
       project_ids: projectIds,
       tags: tags.split(',').map(t => t.trim()).filter(Boolean),
       notes: notes || null,
+      source_notes: sources || null,
     }).eq('id', doc.id)
     setSaving(false)
     if (err) { setError(err.message); return }
@@ -64,6 +66,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
     if (values.author) setAuthor(values.author)
     if (values.location) setLocation(values.location)
     if (values.notes) setNotes(values.notes)
+    if (values.sources) setSources(values.sources)
     if (values.date) { setDatePrecise(values.date.precise || ''); setYear(values.date.year || '') }
     setAnswerFilled(true)
   }
@@ -158,6 +161,11 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
           <textarea value={notes} onChange={e => setNotes(e.target.value)} style={{ minHeight: 110 }} />
         </div>
 
+        <div className="field">
+          <label>Sources and accuracy — citations, where it came from, assumptions</label>
+          <textarea value={sources} onChange={e => setSources(e.target.value)} style={{ minHeight: 90 }} />
+        </div>
+
         {doc.text_path && (
           <div className="field">
             <label>Text</label>
@@ -195,6 +203,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
             ['Date', datePrecise || (year ? `about ${year}` : '')],
             ['Location', location],
             ['Notes', notes],
+            ['Sources so far', sources],
             ['Document text', askText.text, 12000],
           ]}
           fields={[
@@ -205,6 +214,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
             { key: 'location', label: 'Location', hint: 'the place it concerns', current: location },
           ]}
           notes={notes}
+          sources={sources}
           applyLabel="Fill in this entry"
           onApply={applyAnswer}
           onClose={() => setAskText(null)}

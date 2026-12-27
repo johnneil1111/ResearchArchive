@@ -95,7 +95,7 @@ export default function LocationsView({ locations, projects = [], loading, error
     if (areaFilter) list = list.filter(l => l.area === areaFilter)
     if (q) {
       list = list.filter(l =>
-        [l.name, l.also_known_as, l.address, l.area, l.place_type, l.status, l.notes, ...(l.tags || [])]
+        [l.name, l.also_known_as, l.address, l.area, l.place_type, l.status, l.notes, l.source_notes, ...(l.tags || [])]
           .filter(Boolean).some(v => v.toLowerCase().includes(q))
       )
     }

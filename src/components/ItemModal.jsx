@@ -22,6 +22,7 @@ export default function ItemModal({
   const [parentId, setParentId] = useState(item.parent_item_id || '')
   const [folderId, setFolderId] = useState(item.folder_id || '')
   const [notes, setNotes] = useState(item.notes || '')
+  const [sources, setSources] = useState(item.source_notes || '')
   const [ocrText, setOcrText] = useState(item.ocr_text || '')
   const [imageQuality, setImageQuality] = useState(item.image_quality || '')
   const [bodyText, setBodyText] = useState(item.body_text || '')
@@ -103,7 +104,7 @@ export default function ItemModal({
     const itemForExport = {
       ...item,
       title, subject, location, tags: tags.split(',').map(t => t.trim()).filter(Boolean),
-      notes, date_precise: datePrecise, date_estimated_year: dateEstYear ? parseInt(dateEstYear, 10) : null,
+      notes, source_notes: sources, date_precise: datePrecise, date_estimated_year: dateEstYear ? parseInt(dateEstYear, 10) : null,
       folder_id: folderId,
     }
     return { itemForExport, folderNameById, title: title || item.title || 'Item' }
@@ -282,6 +283,7 @@ export default function ItemModal({
     if (values.title) setTitle(values.title)
     if (values.location) setLocation(values.location)
     if (values.notes) setNotes(values.notes)
+    if (values.sources) setSources(values.sources)
     if (values.ocr) setOcrText(values.ocr)
     if (values.date) { setDatePrecise(values.date.precise || ''); setDateEstYear(values.date.year || '') }
     setAnswerFilled(true)
@@ -298,6 +300,7 @@ export default function ItemModal({
       parent_item_id: parentId || null,
       folder_id: folderId || null,
       notes,
+      source_notes: sources,
       ocr_text: ocrText.trim() || null,
       image_quality: imageQuality || null,
       body_text: isDocument ? bodyText : undefined,
@@ -480,9 +483,15 @@ export default function ItemModal({
         </div>
 
         <ExpandableTextField
-          label="Notes — what changed or was lost in this version, sourcing, etc."
+          label="Notes"
           value={notes}
           onChange={setNotes}
+        />
+
+        <ExpandableTextField
+          label="Sources and accuracy — citations, where it came from, assumptions"
+          value={sources}
+          onChange={setSources}
         />
 
         {item.file_type === 'image' && (
@@ -640,6 +649,7 @@ export default function ItemModal({
             ['Location', location],
             ['People', linkedPeople.map(b => b.name).join(', ')],
             ['Notes', notes],
+            ['Sources so far', sources],
             ['Text read from the image', ocrText],
             ['Document text', isDocument ? bodyText : '', 12000],
           ]}
@@ -652,10 +662,11 @@ export default function ItemModal({
             ...(item.file_type === 'image' ? [{ key: 'ocr', current: ocrText }] : []),
           ]}
           notes={notes}
+          sources={sources}
           applyLabel="Fill in this entry"
           onApply={applyAnswer}
           onSaveEdited={async (file, { note, suffix }) => {
-            await saveEditedVersion(item, file, { title: `${title || subject || 'Image'} (${suffix})`, notes: note })
+            await saveEditedVersion(item, file, { title: `${title || subject || 'Image'} (${suffix})`, sourceNotes: note })
             onItemsChanged?.()
             setExportNotice('The edited picture is saved as a new version, linked to this item.')
           }}
