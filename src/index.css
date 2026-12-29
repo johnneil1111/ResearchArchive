@@ -643,6 +643,8 @@ button {
   cursor: pointer;
   padding: 0;
 }
+/* Keep the file-type label clear of the tick circle. */
+.item-card.selectable .video-badge { left: 46px; top: 11px; }
 .select-tick.on { background: var(--rust); border-color: var(--rust); }
 .item-card.card-selected { outline: 3px solid var(--rust); outline-offset: -3px; }
 .item-card.selectable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
