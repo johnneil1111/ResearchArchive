@@ -6,7 +6,7 @@ const VISIBLE_PROJECT_COUNT = 10
 export default function Sidebar({
   projects, activeProjectId, onSelectProject, onNewProject, onSignOut, itemCounts,
   searchValue, onSearchChange, onSearchSubmit, onOpenOneDriveExport, onOpenStats, onOpenSubjectIndex, onOpenThumbnailBackfill,
-  showingBiographies, onOpenBiographies, biographyCount, showingLocations, onOpenLocations, locationCount, onOpenImport, accountName,
+  showingBiographies, onOpenBiographies, biographyCount, showingLocations, onOpenLocations, locationCount, accountName,
   showingLibrary, onOpenLibrary, documentCount,
 }) {
   const [showOtherProjects, setShowOtherProjects] = useState(false)
@@ -138,14 +138,6 @@ export default function Sidebar({
         onClick={onOpenOneDriveExport}
       >
         Export to OneDrive
-      </button>
-
-      <button
-        className="sidebar-add"
-        style={{ marginTop: 8, borderStyle: 'solid' }}
-        onClick={onOpenImport}
-      >
-        Import from Supabase
       </button>
 
       <button

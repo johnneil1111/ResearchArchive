@@ -32,7 +32,6 @@ import { searchTerms, metadataText } from './lib/documents'
 import { printHandlist } from './lib/printExport'
 import { exportFigureList } from './lib/docxExport'
 import { cacheGet, cacheSet } from './lib/offlineCache'
-import ImportModal from './components/ImportModal'
 import SyncStatus from './components/SyncStatus'
 import { subscribe as subscribeStore, refreshIfChanged } from './lib/store'
 import { installLeaveGuard } from './lib/leaveGuard'
@@ -72,7 +71,6 @@ function sortItems(list, field, dir) {
 export default function App() {
   const [session, setSession] = useState(undefined) // undefined = loading
   const [loadError, setLoadError] = useState('')
-  const [showImport, setShowImport] = useState(false)
   // Phone layout: the sidebar becomes a slide-out menu, and filters fold away.
   const [menuOpen, setMenuOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -704,7 +702,6 @@ export default function App() {
         onSearchChange={setSearchValue}
         onSearchSubmit={runSearch}
         onOpenOneDriveExport={() => setShowOneDriveExport(true)}
-        onOpenImport={() => setShowImport(true)}
         accountName={session.user.email}
         onOpenStats={() => setShowStats(true)}
         onOpenSubjectIndex={() => setShowSubjectIndex(true)}
@@ -725,11 +722,7 @@ export default function App() {
         <SyncStatus />
         {projects.length === 0 && biographies.length === 0 && (
           <div className="bio-panel" style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '14px 16px', marginBottom: 18, background: 'var(--paper-raised)' }}>
-            <strong>Your archive is empty.</strong>{' '}
-            <span style={{ fontSize: 13, color: 'var(--slate)' }}>
-              Moving over from the old Supabase version? Use the one-off import to copy everything across.
-            </span>{' '}
-            <button className="btn" style={{ marginLeft: 8 }} onClick={() => setShowImport(true)}>Import from Supabase</button>
+            <strong>Your archive is empty.</strong>
           </div>
         )}
         {isOffline && (
@@ -1076,13 +1069,6 @@ export default function App() {
           item={editingImageItem}
           onClose={() => setEditingImageItem(null)}
           onSaved={() => { setEditingImageItem(null); loadItems(activeProjectId); loadCounts() }}
-        />
-      )}
-
-      {showImport && (
-        <ImportModal
-          onClose={() => setShowImport(false)}
-          onDone={() => { loadProjects(ownerId); loadCounts(); loadBiographies() }}
         />
       )}
 
