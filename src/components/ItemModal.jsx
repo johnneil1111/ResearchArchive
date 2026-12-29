@@ -7,10 +7,13 @@ import SaveToOneDriveModal from './SaveToOneDriveModal'
 import { saveEditedVersion } from '../lib/versions'
 import AskAiModal from './AskAiModal'
 import ExpandableTextField from './ExpandableTextField'
+import CoverPhotoField from './CoverPhotoField'
+import PhotoViewer from './PhotoViewer'
+import { guessFileType } from '../lib/biographies'
 
 export default function ItemModal({
   item, candidateItems, folders, tagOptions, projectName,
-  onSave, onDelete, onClose, onCompare, onShare, onItemsChanged,
+  onSave, onDelete, onClose, onCompare, onShare, onItemsChanged, onCoverChanged,
   biographies = [], onOpenBiography, onBiographiesChanged,
 }) {
   const [title, setTitle] = useState(item.title || '')
@@ -277,6 +280,42 @@ export default function ItemModal({
     setRegenerating(false)
   }
 
+  // ---- cover photo, for Word, PDF and other files — saves straight away ----
+  // It's kept as the item's thumbnail, which is what the cards already show.
+  const takesCover = item.file_type !== 'image' && item.file_type !== 'video'
+  const [coverPath, setCoverPath] = useState(item.thumbnail_path || null)
+  const [coverBusy, setCoverBusy] = useState(false)
+  const [coverError, setCoverError] = useState('')
+  const [viewingCover, setViewingCover] = useState(false)
+
+  async function changeCover(file) { // file, or null to remove
+    if (file && guessFileType(file) !== 'image') { setCoverError('Please choose a picture for the cover.'); return }
+    setCoverBusy(true)
+    setCoverError('')
+    try {
+      let path = null
+      if (file) {
+        const folder = item.file_path?.includes('/') ? item.file_path.slice(0, item.file_path.lastIndexOf('/')) : item.owner_id
+        path = `${folder}/thumbs/cover-${crypto.randomUUID()}-${file.name}`
+        const { error } = await db.storage.from(BUCKET).upload(path, file)
+        if (error) throw new Error(`Couldn't upload the cover photo: ${error.message}`)
+      }
+      const { error: updateErr } = await db.from('items').update({ thumbnail_path: path }).eq('id', item.id)
+      if (updateErr) throw new Error(updateErr.message)
+      const old = coverPath
+      setCoverPath(path)
+      onCoverChanged?.(item.id, path)
+      // Only once the change is in place; the old picture goes to the OneDrive recycle bin.
+      if (old && old !== item.file_path) await db.storage.from(BUCKET).remove([old])
+    } catch (e) {
+      setCoverError(e.message || 'Could not change the cover photo.')
+    }
+    setCoverBusy(false)
+  }
+  function removeCover() {
+    if (confirm('Remove this cover photo? The picture goes to your OneDrive recycle bin.')) changeCover(null)
+  }
+
   // Fills the boxes in; nothing is kept until Save is pressed.
   function applyAnswer(values) {
     if (values.subject) setSubject(values.subject)
@@ -310,9 +349,21 @@ export default function ItemModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={coverBusy ? undefined : onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <h3 className="serif">Item metadata</h3>
+
+        {takesCover && (
+          <>
+            <CoverPhotoField path={coverPath} busy={coverBusy} onChoose={changeCover} onRemove={removeCover}
+              onView={() => setViewingCover(true)} hint="Shown on the item’s card. Saves straight away." />
+            {coverError && <div className="login-error">{coverError}</div>}
+            {viewingCover && coverPath && (
+              <PhotoViewer file={{ file_path: coverPath, file_type: 'image', original_filename: 'cover', caption: title }}
+                ownerName={subject} onClose={() => setViewingCover(false)} />
+            )}
+          </>
+        )}
 
         {previewUrl && item.file_type === 'image' && (
           <img src={previewUrl} alt="" style={{ width: '100%', borderRadius: 6, marginBottom: 16, maxHeight: 260, objectFit: 'contain', background: '#D8D2C2' }} />

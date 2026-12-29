@@ -30,9 +30,14 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
     const path = item.thumbnail_path || (item.file_type === 'image' ? item.file_path : null)
     if (path) {
       getThumbUrl(path).then(url => { if (active) setThumbUrl(url) })
+    } else {
+      setThumbUrl(null) // e.g. a document's cover photo was removed
     }
     return () => { active = false }
   }, [inView, item.thumbnail_path, item.file_path, item.file_type])
+
+  // A document's picture is only its cover, so clicking it opens the details, not the photo viewer.
+  const isPicture = item.file_type === 'image' || item.file_type === 'video'
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -104,6 +109,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
         <div className="drag-handle" {...listeners} {...attributes} aria-label="Drag to reposition">⠿</div>
       )}
 
+      {!isPicture && thumbUrl && <div className="video-badge" aria-hidden="true">{item.file_type === 'pdf' ? 'PDF' : item.file_type === 'document' ? 'Document' : 'File'}</div>}
       {item.file_type === 'video' && (thumbUrl || inView) && <div className="video-badge" aria-hidden="true">▶ Video</div>}
       {thumbUrl ? (
         <img
@@ -111,7 +117,7 @@ export default function ItemCard({ item, onClick, onImageClick, selectMode, sele
           src={thumbUrl}
           alt={item.title || 'item'}
           loading="lazy"
-          onClick={(e) => { e.stopPropagation(); if (longPressed.current) { longPressed.current = false; return } selectMode ? cardClick() : onImageClick(item, null) }}
+          onClick={(e) => { e.stopPropagation(); if (longPressed.current) { longPressed.current = false; return } (selectMode || !isPicture) ? cardClick() : onImageClick(item, null) }}
         />
       ) : item.file_type === 'document' ? (
         <div

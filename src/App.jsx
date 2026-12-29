@@ -972,6 +972,10 @@ export default function App() {
           onCompare={(a, b) => setCompareItems([a, b])}
           onShare={(it) => setShareTarget([it])}
           onItemsChanged={() => { loadItems(activeProjectId); loadCounts() }}
+          onCoverChanged={(id, path) => {
+            const patch = list => list && list.map(i => i.id === id ? { ...i, thumbnail_path: path } : i)
+            setItems(patch); setSearchResults(patch)
+          }}
           biographies={biographies}
           onOpenBiography={(b) => { setEditingItem(null); openBiography(b) }}
           onBiographiesChanged={loadBiographies}
