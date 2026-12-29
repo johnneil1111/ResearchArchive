@@ -361,6 +361,10 @@ button {
 
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+/* Boxes and drop-down lists shrink to fit the window, however long their
+   contents (a long name in a list used to push the window wider than itself). */
+.field { min-width: 0; }
+.field input, .field select, .field textarea { min-width: 0; max-width: 100%; }
 .field label {
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--slate); font-weight: 600;
