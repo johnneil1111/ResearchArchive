@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '../documents.css'
+import { getThumbUrl } from '../lib/db'
 import {
   DOC_TYPES, formatSize, docDateLabel, openDocument, loadAllTexts, cachedText,
   searchTerms, metadataText, snippet,
@@ -56,6 +57,39 @@ const sortKey = {
 
 function FileBadge({ type }) {
   return <span className={`doc-badge doc-badge-${type}`}>{type === 'pdf' ? 'PDF' : 'W'}</span>
+}
+
+/** The document's cover photo with a small file-type label, or just the label if it has none. */
+function DocCover({ doc }) {
+  const [url, setUrl] = useState(null)
+  const [inView, setInView] = useState(false)
+  const ref = useRef(null)
+  const path = doc.cover_path
+
+  useEffect(() => {
+    if (!path || !ref.current) return
+    const observer = new IntersectionObserver(
+      (entries) => { if (entries[0].isIntersecting) { setInView(true); observer.disconnect() } },
+      { rootMargin: '400px' }
+    )
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [path])
+
+  useEffect(() => {
+    let active = true
+    setUrl(null)
+    if (inView && path) getThumbUrl(path).then(u => { if (active) setUrl(u) })
+    return () => { active = false }
+  }, [inView, path])
+
+  if (!path) return <FileBadge type={doc.file_type} />
+  return (
+    <div ref={ref} className="doc-cover">
+      {url && <img src={url} alt="" loading="lazy" onError={() => setUrl(null)} />}
+      <FileBadge type={doc.file_type} />
+    </div>
+  )
 }
 
 export default function DocumentLibraryView({ documents, projects, projectNames, focusProjectId, onOpen, onAdd }) {
@@ -215,7 +249,7 @@ export default function DocumentLibraryView({ documents, projects, projectNames,
         <div className="doc-list">
           {shown.list.map(d => (
             <div key={d.id} className="doc-row" onClick={() => onOpen(d)}>
-              <FileBadge type={d.file_type} />
+              <DocCover doc={d} />
               <div className="doc-main">
                 <p className="doc-subject">{d.subject || d.title || 'Untitled document'}</p>
                 {d.subject && d.title && <p className="doc-title">{d.title}</p>}

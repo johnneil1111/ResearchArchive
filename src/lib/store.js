@@ -53,6 +53,7 @@ const DEFAULTS = {
     title: null, subject: null, author: null, doc_type: null, date_precise: null, date_estimated_year: null,
     location: null, project_ids: [], tags: [], notes: null, source_notes: null, file_path: null, file_type: null,
     original_filename: null, file_size: null, page_count: null, file_hash: null, text_path: null, text_chars: null,
+    cover_path: null,
   }),
 }
 
@@ -297,12 +298,13 @@ export function deleteRows(table, keys) {
       if (i.thumbnail_path && i.thumbnail_path !== i.file_path) deleteStoredFile(i.thumbnail_path).catch(() => {})
     }
   }
-  // A document's file and its extracted text go to the OneDrive recycle bin too.
+  // A document's file, its extracted text and its cover photo go to the OneDrive recycle bin too.
   if (table === 'documents') {
     const doomed = state.tables.documents.filter(d => keys.includes(d.id))
     for (const d of doomed) {
       if (d.file_path) deleteStoredFile(d.file_path).catch(() => {})
       if (d.text_path) deleteStoredFile(d.text_path).catch(() => {})
+      if (d.cover_path) deleteStoredFile(d.cover_path).catch(() => {})
     }
   }
   record({ type: 'delete', table, keys })

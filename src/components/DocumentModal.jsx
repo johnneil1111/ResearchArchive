@@ -2,8 +2,11 @@ import { useState } from 'react'
 import '../documents.css'
 import { db } from '../lib/db'
 import AskAiModal from './AskAiModal'
+import CoverPhotoField from './CoverPhotoField'
+import PhotoViewer from './PhotoViewer'
 import {
   DOC_TYPES, formatSize, openDocument, downloadDocument, getDocumentText,
+  setDocumentCover, removeDocumentCover,
 } from '../lib/documents'
 
 export default function DocumentModal({ document: doc, projects, onClose, onChanged }) {
@@ -23,6 +26,9 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
   const [askText, setAskText] = useState(null) // null | 'loading' | { text } — open once loaded
   const [answerFilled, setAnswerFilled] = useState(false)
   const [preview, setPreview] = useState(null) // null | 'loading' | text
+  const [coverPath, setCoverPath] = useState(doc.cover_path || null)
+  const [coverBusy, setCoverBusy] = useState(false)
+  const [viewingCover, setViewingCover] = useState(false)
 
   const typeOptions = [...new Set([...DOC_TYPES, doc.doc_type].filter(Boolean))]
 
@@ -50,6 +56,24 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
     if (err) { setError(err.message); return }
     onChanged?.()
     onClose()
+  }
+
+  // The cover saves straight away, like the photos in Locations and People.
+  async function changeCover(work) {
+    setCoverBusy(true)
+    setError('')
+    try {
+      setCoverPath(await work() || null)
+      onChanged?.()
+    } catch (e) {
+      setError(e.message || 'Could not change the cover photo.')
+    }
+    setCoverBusy(false)
+  }
+  const chooseCover = (file) => changeCover(() => setDocumentCover(doc, file))
+  function removeCover() {
+    if (!confirm('Remove this cover photo? The picture goes to your OneDrive recycle bin.')) return
+    changeCover(() => removeDocumentCover(doc, coverPath))
   }
 
   async function remove() {
@@ -82,7 +106,7 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={coverBusy ? undefined : onClose}>
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 680 }}>
         <h3 className="serif">Document details</h3>
 
@@ -101,6 +125,9 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
             <button className="btn btn-outline" onClick={() => downloadDocument(doc)}>Download</button>
           </div>
         </div>
+
+        <CoverPhotoField path={coverPath} busy={coverBusy} onChoose={chooseCover} onRemove={removeCover}
+          onView={() => setViewingCover(true)} hint="Shown beside the document in the library. Saves straight away." />
 
         <div className="field">
           <label>Subject</label>
@@ -183,15 +210,19 @@ export default function DocumentModal({ document: doc, projects, onClose, onChan
 
         {answerFilled && <p style={{ fontSize: 12.5, color: 'var(--original)', marginTop: 10 }}>The answer has been filled in above. Check it, then press Save to keep it.</p>}
         <div className="modal-actions">
-          <button className="btn btn-outline" style={{ color: 'var(--rust)', borderColor: 'var(--rust)' }} onClick={remove}>Delete document</button>
+          <button className="btn btn-outline" style={{ color: 'var(--rust)', borderColor: 'var(--rust)' }} onClick={remove} disabled={coverBusy}>Delete document</button>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn btn-outline" onClick={openAsk} disabled={askText === 'loading'}>Ask AI</button>
-            <button className="btn btn-outline" onClick={onClose}>Cancel</button>
-            <button className="btn" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+            <button className="btn btn-outline" onClick={onClose} disabled={coverBusy}>Cancel</button>
+            <button className="btn" onClick={save} disabled={saving || coverBusy}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </div>
       </div>
 
+      {viewingCover && coverPath && (
+        <PhotoViewer file={{ file_path: coverPath, file_type: 'image', original_filename: 'cover', caption: title }}
+          ownerName={subject} onClose={() => setViewingCover(false)} />
+      )}
       {askText && askText !== 'loading' && (
         <AskAiModal
           heading={[subject, title].filter(Boolean).join(' — ') || doc.original_filename}

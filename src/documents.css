@@ -38,6 +38,15 @@
 .doc-badge-pdf { background: var(--rust); }
 .doc-badge-word { background: #2B579A; font-size: 17px; font-family: Georgia, serif; }
 
+/* A document with a cover photo: the picture, with its file type in the corner. */
+.doc-cover {
+  position: relative; flex-shrink: 0; width: 76px; height: 100px;
+  border-radius: 4px; overflow: hidden; border: 1px solid var(--line); background: var(--paper);
+}
+.doc-cover img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.doc-cover .doc-badge { position: absolute; left: 4px; bottom: 4px; width: 24px; height: 18px; font-size: 9px; border-radius: 3px; }
+.doc-cover .doc-badge-word { font-size: 11px; }
+
 .doc-file-box {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; background: var(--paper);
@@ -63,6 +72,7 @@
 @media (max-width: 760px) {
   .doc-row { gap: 10px; padding: 10px 11px; }
   .doc-badge { width: 32px; height: 40px; }
+  .doc-cover { width: 58px; height: 78px; }
   .doc-open { padding: 5px 9px; }
   .doc-search-input { min-width: 0; width: 100%; }
 }

@@ -709,3 +709,23 @@ button {
 .ask-ai-compare img { display: block; width: 100%; max-height: 46vh; object-fit: contain; background: #D8D2C2; border-radius: 5px; }
 .ask-ai-compare figcaption { font-size: 12px; color: var(--slate); margin-top: 4px; text-align: center; }
 .ask-ai-edits { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+
+/* ---------------- Cover photo box (Documents and Locations) ---------------- */
+.cover-field { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cover-preview {
+  width: 120px; height: 120px; flex-shrink: 0; border-radius: 6px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--paper);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 11.5px; color: var(--slate); padding: 0;
+}
+.cover-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cover-actions { flex: 1; min-width: 200px; }
+.field label.cover-choose {
+  display: inline-block; margin: 0; font-size: 12px; padding: 6px 10px;
+  text-transform: none; letter-spacing: 0; color: var(--ink); cursor: pointer; position: relative;
+}
+.field label.cover-choose.is-busy { opacity: 0.6; cursor: default; }
+.field label.cover-choose:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.cover-choose input { position: absolute; width: 1px; height: 1px; opacity: 0; padding: 0; border: 0; overflow: hidden; }
+.cover-remove { font-size: 12px; padding: 6px 10px; color: var(--rust); border-color: var(--rust); }
+.cover-hint { font-size: 11.5px; color: var(--slate); margin: 8px 0 0; }

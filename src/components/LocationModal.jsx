@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { db, getSignedUrl } from '../lib/db'
-import { safeSearchTerm } from '../lib/biographies'
-import { uploadLocationFiles, deleteLocationFile, deleteLocation } from '../lib/locations'
+import { safeSearchTerm, guessFileType } from '../lib/biographies'
+import { uploadLocationFiles, deleteLocationFile, deleteLocation, locationPhoto } from '../lib/locations'
 import AskAiModal from './AskAiModal'
 import PhotoViewer from './PhotoViewer'
+import CoverPhotoField from './CoverPhotoField'
 
 const smallBtn = { padding: '3px 8px', fontSize: 11 }
 const dangerBtn = { ...smallBtn, color: 'var(--rust)', borderColor: 'var(--rust)' }
@@ -47,6 +48,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
   const [asking, setAsking] = useState(null) // null | true | the path of the picture to ask about
   const [answerFilled, setAnswerFilled] = useState(false)
   const [viewingFile, setViewingFile] = useState(null)
+  const [pendingCover, setPendingCover] = useState(null) // chosen before a new location is first saved
 
   // ---- load attached files and linked items once the person exists ----
   async function loadFiles(id) {
@@ -100,6 +102,7 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
     if (result.error) { setError(result.error.message); return null }
     setBio(result.data)
     onChanged?.()
+    if (pendingCover && !(await addCover(pendingCover, result.data.id))) return null
     return result.data
   }
 
@@ -126,6 +129,35 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
     const saved = await persist()
     if (saved) setNotice('Saved — you can now add photos, files and linked items.')
   }
+
+  // ---- cover photo ----
+  // The cover is one of the location's own photos, so a new one is added to
+  // Photos & files and earlier ones are kept there.
+  async function addCover(file, locationId) {
+    setUploading(true)
+    setError('')
+    try {
+      const [added] = await uploadLocationFiles({ ownerId, locationId, files: [file], startOrder: files.length })
+      await db.from('locations').update({ portrait_file_id: added.id }).eq('id', locationId)
+      setFiles(prev => prev.some(f => f.id === added.id) ? prev : [...prev, added])
+      setPortraitId(added.id)
+      setPendingCover(null)
+      onChanged?.()
+      return true
+    } catch (err) {
+      setError(err.message || 'Could not add the cover photo.')
+      return false
+    } finally {
+      setUploading(false)
+    }
+  }
+  function chooseCover(file) {
+    if (guessFileType(file) !== 'image') { setError('Please choose a picture for the cover.'); return }
+    setError('')
+    if (bio?.id) addCover(file, bio.id)
+    else setPendingCover(file)
+  }
+  const cover = bio?.id ? locationPhoto({ portrait_file_id: portraitId }, files) : null
 
   async function handleDelete() {
     if (!bio?.id) return
@@ -229,6 +261,13 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
       <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 720 }}>
         <h3 className="serif">{bio?.id ? `Location — ${bio.name}` : 'New location'}</h3>
 
+        <CoverPhotoField path={cover?.file_path} pendingFile={pendingCover} busy={uploading || saving} onChoose={chooseCover}
+          onRemove={pendingCover ? () => setPendingCover(null) : undefined}
+          onView={cover ? () => setViewingFile(cover) : undefined}
+          hint={bio?.id
+            ? 'Shown on the location’s card. Saves straight away. You can also pick any photo below as the cover.'
+            : 'Shown on the location’s card. Added when you save.'} />
+
         <div className="field">
           <label>Name</label>
           <input value={name} onChange={e => setName(e.target.value)} autoFocus={!bio?.id} />
@@ -331,8 +370,8 @@ export default function LocationModal({ location, areas = [], ownerId, projects,
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       {f.file_type === 'image' && (
                         portraitId === f.id
-                          ? <span className="bio-portrait-tag">Main photo</span>
-                          : <button type="button" className="btn btn-outline" style={smallBtn} onClick={() => makePortrait(f)}>Use as main photo</button>
+                          ? <span className="bio-portrait-tag">Cover photo</span>
+                          : <button type="button" className="btn btn-outline" style={smallBtn} onClick={() => makePortrait(f)}>Use as cover photo</button>
                       )}
                       <button type="button" className="btn btn-outline" style={dangerBtn} onClick={() => removeFile(f)}>Delete</button>
                     </div>

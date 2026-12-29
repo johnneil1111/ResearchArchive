@@ -2,6 +2,7 @@ import { allowLeave } from './leaveGuard'
 import { db, BUCKET } from './db'
 import { getWebUrl, readStoredText, getFileUrl } from './onedrive'
 import { hashFile } from './fileTools'
+import { guessFileType } from './biographies'
 import { idbGet, idbSet } from './idb'
 
 // Document Library: larger Word and PDF files, kept separately from the
@@ -138,6 +139,27 @@ export async function addDocument({ file, ownerId, fields, onStage }) {
   }).select().single()
   if (error) throw new Error(error.message)
   return { doc }
+}
+
+/** Stores a picture as the document's cover, replacing any earlier one. Returns its path. */
+export async function setDocumentCover(doc, file) {
+  if (guessFileType(file) !== 'image') throw new Error('Please choose a picture for the cover')
+  const { data: current } = await db.from('documents').select('cover_path').eq('id', doc.id).single()
+  const folder = doc.file_path.slice(0, doc.file_path.lastIndexOf('/'))
+  const path = `${folder}/cover-${crypto.randomUUID()}-${file.name}`
+  const { error: upErr } = await db.storage.from(BUCKET).upload(path, file)
+  if (upErr) throw new Error(`Couldn't upload the cover photo: ${upErr.message}`)
+  const { error } = await db.from('documents').update({ cover_path: path }).eq('id', doc.id)
+  if (error) throw new Error(error.message)
+  // Only once the new one is in place; the old picture goes to the OneDrive recycle bin.
+  if (current?.cover_path) await db.storage.from(BUCKET).remove([current.cover_path])
+  return path
+}
+
+export async function removeDocumentCover(doc, path) {
+  const { error } = await db.from('documents').update({ cover_path: null }).eq('id', doc.id)
+  if (error) throw new Error(error.message)
+  if (path) await db.storage.from(BUCKET).remove([path])
 }
 
 /** Opens the document in Word for the web / OneDrive's viewer in a new tab. */
